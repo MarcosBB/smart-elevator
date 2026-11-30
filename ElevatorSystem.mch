@@ -367,6 +367,54 @@ OPERATIONS
             ELSE
                 is_valid := FALSE
             END
-        END
+        END;
+    
+    /* ---------- Consultas do estado dos elevadores ---------- */
 
+    position <-- GetElevatorPosition(elevator) =
+        PRE
+            elevator : ELEVATORS
+        THEN
+            position := current_floor(elevator)
+        END;
+
+    direction <-- GetElevatorDirection(elevator) =
+        PRE
+            elevator : ELEVATORS
+        THEN
+            direction := travel_direction(elevator)
+        END;
+
+    doors_status <-- GetElevatorDoorsStatus(elevator) =
+        PRE
+            elevator : ELEVATORS
+        THEN
+            doors_status := doors_open(elevator)
+        END;
+
+    cabin_destinations <-- GetElevatorCabinRequests(elevator) =
+        PRE
+            elevator : ELEVATORS
+        THEN
+            cabin_destinations := cabin_requests[{elevator}]
+        END;
+
+    assigned_up_destinations, assigned_down_destinations
+        <-- GetElevatorAssignedCalls(elevator) =
+        PRE
+            elevator : ELEVATORS
+        THEN
+            assigned_up_destinations := assigned_up_calls~[{elevator}] ||
+            assigned_down_destinations := assigned_down_calls~[{elevator}]
+        END;
+
+    position, direction, doors_status
+        <-- GetElevatorState(elevator) =
+        PRE
+            elevator : ELEVATORS
+        THEN
+            position := current_floor(elevator) ||
+            direction := travel_direction(elevator) ||
+            doors_status := doors_open(elevator)
+        END
 END
