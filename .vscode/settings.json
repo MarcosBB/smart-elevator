@@ -1,3 +1,4 @@
+[
 {
     "editor.tokenColorCustomizations": {
         "[*Light*]": {
@@ -243,4 +244,12 @@
     },
     "editor.suggest.snippetsPreventQuickSuggestions": false,
     "git.ignoreLimitWarning": true
+},
+{
+  "prob.probHome": "DEFAULT",
+  "prob.wdChecks": true,
+  "prob.strictChecks": false,
+  "prob.performanceHints": true,
+  "prob.debugMode": false
 }
+]
