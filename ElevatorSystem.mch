@@ -408,6 +408,23 @@ OPERATIONS
             assigned_down_destinations := assigned_down_calls~[{elevator}]
         END;
 
+    pending_up, pending_down <-- GetPendingCalls =
+        BEGIN
+            pending_up := pending_up_calls ||
+            pending_down := pending_down_calls
+        END;
+
+    assigned_up, assigned_down <-- GetAssignedCalls =
+        BEGIN
+            assigned_up := assigned_up_calls ||
+            assigned_down := assigned_down_calls
+        END;
+
+    requests <-- GetAllCabinRequests =
+        BEGIN
+            requests := cabin_requests
+        END;
+
     position, direction, doors_status
         <-- GetElevatorState(elevator) =
         PRE
