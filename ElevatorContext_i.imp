@@ -1,0 +1,12 @@
+IMPLEMENTATION
+    ElevatorContext_i
+
+REFINES
+    ElevatorContext
+
+VALUES
+    MAX_FLOOR = 9;
+    ELEVATOR_COUNT = 4;
+    BOOL_TO_NAT = {FALSE |-> 0, TRUE |-> 1}
+
+END
