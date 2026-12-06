@@ -369,7 +369,25 @@ OPERATIONS
             END
         END;
     
-    /* ---------- Consultas do estado dos elevadores ---------- */
+    /* ---------- Consultas do estado dos elevadores ----------
+       Todas as assinaturas retornam apenas tipos concretos
+       (INTEGER, BOOL, DIRECTION) para permitir a geração
+       automática de código C pelo Atelier-B (Dica 4 do enunciado).
+       Consultas que precisariam retornar conjuntos ou relações
+       são substituídas por consultas pontuais escalares: a interface
+       itera sobre índices concretos e chama a consulta para cada um.
+    -------------------------------------------------------- */
+
+    /* estado completo de um elevador: três escalares em uma chamada */
+    position, direction, doors_status
+        <-- GetElevatorState(elevator) =
+        PRE
+            elevator : ELEVATORS
+        THEN
+            position     := current_floor(elevator)     ||
+            direction    := travel_direction(elevator)  ||
+            doors_status := doors_open(elevator)
+        END;
 
     position <-- GetElevatorPosition(elevator) =
         PRE
@@ -392,46 +410,58 @@ OPERATIONS
             doors_status := doors_open(elevator)
         END;
 
-    cabin_destinations <-- GetElevatorCabinRequests(elevator) =
+    /* consulta pontual: o elevador 'elevator' tem o andar 'query_floor'
+       como destino de cabine pendente?
+       Substitui GetElevatorCabinRequests, que retornava um conjunto. */
+    has_cabin_request <-- QueryCabinRequest(elevator, query_floor) =
         PRE
-            elevator : ELEVATORS
+            elevator : ELEVATORS & query_floor : FLOORS
         THEN
-            cabin_destinations := cabin_requests[{elevator}]
+            has_cabin_request := bool(query_floor : cabin_requests[{elevator}])
         END;
 
-    assigned_up_destinations, assigned_down_destinations
-        <-- GetElevatorAssignedCalls(elevator) =
+    /* consulta pontual: o andar 'query_floor' tem chamada de subida pendente
+       (ainda não atribuída)?
+       Substitui GetPendingCalls, que retornava um subconjunto. */
+    is_pending <-- QueryPendingUp(query_floor) =
         PRE
-            elevator : ELEVATORS
+            query_floor : FLOORS
         THEN
-            assigned_up_destinations := assigned_up_calls~[{elevator}] ||
-            assigned_down_destinations := assigned_down_calls~[{elevator}]
+            is_pending := bool(query_floor : pending_up_calls)
         END;
 
-    pending_up, pending_down <-- GetPendingCalls =
-        BEGIN
-            pending_up := pending_up_calls ||
-            pending_down := pending_down_calls
-        END;
-
-    assigned_up, assigned_down <-- GetAssignedCalls =
-        BEGIN
-            assigned_up := assigned_up_calls ||
-            assigned_down := assigned_down_calls
-        END;
-
-    requests <-- GetAllCabinRequests =
-        BEGIN
-            requests := cabin_requests
-        END;
-
-    position, direction, doors_status
-        <-- GetElevatorState(elevator) =
+    /* consulta pontual: o andar 'query_floor' tem chamada de descida pendente? */
+    is_pending <-- QueryPendingDown(query_floor) =
         PRE
-            elevator : ELEVATORS
+            query_floor : FLOORS
         THEN
-            position := current_floor(elevator) ||
-            direction := travel_direction(elevator) ||
-            doors_status := doors_open(elevator)
+            is_pending := bool(query_floor : pending_down_calls)
+        END;
+
+    /* consulta pontual: qual elevador está atribuído para subida no andar
+       'query_floor'? Retorna 0 se não houver atribuição (0 ∉ ELEVATORS).
+       Substitui GetAssignedCalls, que retornava uma função parcial. */
+    assigned_elevator <-- QueryAssignedUp(query_floor) =
+        PRE
+            query_floor : FLOORS
+        THEN
+            IF query_floor : dom(assigned_up_calls) THEN
+                assigned_elevator := assigned_up_calls(query_floor)
+            ELSE
+                assigned_elevator := 0
+            END
+        END;
+
+    /* consulta pontual: qual elevador está atribuído para descida no andar
+       'query_floor'? Retorna 0 se não houver atribuição. */
+    assigned_elevator <-- QueryAssignedDown(query_floor) =
+        PRE
+            query_floor : FLOORS
+        THEN
+            IF query_floor : dom(assigned_down_calls) THEN
+                assigned_elevator := assigned_down_calls(query_floor)
+            ELSE
+                assigned_elevator := 0
+            END
         END
 END

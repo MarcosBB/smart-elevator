@@ -14,7 +14,7 @@ SEES ElevatorContext
    ===================================================================== */
 
 CONCRETE_VARIABLES
-    current_floor_i
+    current_floor_i,
     travel_direction_i,
     doors_open_i,
     pending_up_i,
@@ -91,6 +91,13 @@ OPERATIONS
     is_valid <-- CloseDoors_OK(elevator) =
         BEGIN is_valid := FALSE END;
 
+    position, direction, doors_status <-- GetElevatorState(elevator) =
+        BEGIN
+            position     := 0;
+            direction    := idle;
+            doors_status := FALSE
+        END;
+
     position <-- GetElevatorPosition(elevator) =
         BEGIN position := 0 END;
 
@@ -100,36 +107,19 @@ OPERATIONS
     doors_status <-- GetElevatorDoorsStatus(elevator) =
         BEGIN doors_status := FALSE END;
 
-    cabin_destinations <-- GetElevatorCabinRequests(elevator) =
-        BEGIN cabin_destinations := {} END;
+    has_cabin_request <-- QueryCabinRequest(elevator, query_floor) =
+        BEGIN has_cabin_request := FALSE END;
 
-    assigned_up_destinations, assigned_down_destinations
-        <-- GetElevatorAssignedCalls(elevator) =
-        BEGIN
-            assigned_up_destinations   := {} ||
-            assigned_down_destinations := {}
-        END;
+    is_pending <-- QueryPendingUp(query_floor) =
+        BEGIN is_pending := FALSE END;
 
-    pending_up, pending_down <-- GetPendingCalls =
-        BEGIN
-            pending_up   := {} ||
-            pending_down := {}
-        END;
+    is_pending <-- QueryPendingDown(query_floor) =
+        BEGIN is_pending := FALSE END;
 
-    assigned_up, assigned_down <-- GetAssignedCalls =
-        BEGIN
-            assigned_up   := {} ||
-            assigned_down := {}
-        END;
+    assigned_elevator <-- QueryAssignedUp(query_floor) =
+        BEGIN assigned_elevator := 0 END;
 
-    requests <-- GetAllCabinRequests =
-        BEGIN requests := {} END;
-
-    position, direction, doors_status <-- GetElevatorState(elevator) =
-        BEGIN
-            position     := 0     ||
-            direction    := idle  ||
-            doors_status := FALSE
-        END
+    assigned_elevator <-- QueryAssignedDown(query_floor) =
+        BEGIN assigned_elevator := 0 END
 
 END
