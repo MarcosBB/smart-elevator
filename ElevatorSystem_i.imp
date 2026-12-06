@@ -1,0 +1,135 @@
+IMPLEMENTATION
+    ElevatorSystem_i
+
+REFINES
+    ElevatorSystem
+
+SEES ElevatorContext
+
+/* =====================================================================
+   Arquitetura de Estado Concreto
+   -----------------------------------------------------------------
+   Declara as 8 CONCRETE_VARIABLES que representam, em arrays totais
+   B0, cada uma das 8 variáveis abstratas de ElevatorSystem.
+   ===================================================================== */
+
+CONCRETE_VARIABLES
+    current_floor_i
+    travel_direction_i,
+    doors_open_i,
+    pending_up_i,
+    pending_down_i,
+    assigned_up_i,
+    assigned_down_i,
+    cabin_req_i
+
+INVARIANT
+    /* ------- apenas tipagem das variáveis concretas ----------- */
+    current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)             &
+    travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                  &
+    doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                       &
+    pending_up_i       : (0..MAX_FLOOR) --> BOOL                            &
+    pending_down_i     : (0..MAX_FLOOR) --> BOOL                            &
+    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
+    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
+    cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL
+
+INITIALISATION
+    /* ---- stub mínimo válido -------------------------------- */
+    skip
+
+OPERATIONS
+
+    /* ---- stubs mínimos — um por operação declarada em -----
+            ElevatorSystem.mch, sem lógica interna. */
+
+    RequestHallUp(requested_floor) =
+        BEGIN skip END;
+
+    is_valid <-- RequestHallUp_OK(requested_floor) =
+        BEGIN is_valid := FALSE END;
+
+    RequestHallDown(requested_floor) =
+        BEGIN skip END;
+
+    is_valid <-- RequestHallDown_OK(requested_floor) =
+        BEGIN is_valid := FALSE END;
+
+    AssignElevatorUp(call_floor) =
+        BEGIN skip END;
+
+    is_valid <-- AssignElevatorUp_OK(call_floor) =
+        BEGIN is_valid := FALSE END;
+
+    AssignElevatorDown(call_floor) =
+        BEGIN skip END;
+
+    is_valid <-- AssignElevatorDown_OK(call_floor) =
+        BEGIN is_valid := FALSE END;
+
+    RequestCabin(elevator, destination_floor) =
+        BEGIN skip END;
+
+    is_valid <-- RequestCabin_OK(elevator, destination_floor) =
+        BEGIN is_valid := FALSE END;
+
+    MoveOneStep(elevator) =
+        BEGIN skip END;
+
+    is_valid <-- MoveOneStep_OK(elevator) =
+        BEGIN is_valid := FALSE END;
+
+    OpenDoors(elevator) =
+        BEGIN skip END;
+
+    is_valid <-- OpenDoors_OK(elevator) =
+        BEGIN is_valid := FALSE END;
+
+    CloseDoors(elevator) =
+        BEGIN skip END;
+
+    is_valid <-- CloseDoors_OK(elevator) =
+        BEGIN is_valid := FALSE END;
+
+    position <-- GetElevatorPosition(elevator) =
+        BEGIN position := 0 END;
+
+    direction <-- GetElevatorDirection(elevator) =
+        BEGIN direction := idle END;
+
+    doors_status <-- GetElevatorDoorsStatus(elevator) =
+        BEGIN doors_status := FALSE END;
+
+    cabin_destinations <-- GetElevatorCabinRequests(elevator) =
+        BEGIN cabin_destinations := {} END;
+
+    assigned_up_destinations, assigned_down_destinations
+        <-- GetElevatorAssignedCalls(elevator) =
+        BEGIN
+            assigned_up_destinations   := {} ||
+            assigned_down_destinations := {}
+        END;
+
+    pending_up, pending_down <-- GetPendingCalls =
+        BEGIN
+            pending_up   := {} ||
+            pending_down := {}
+        END;
+
+    assigned_up, assigned_down <-- GetAssignedCalls =
+        BEGIN
+            assigned_up   := {} ||
+            assigned_down := {}
+        END;
+
+    requests <-- GetAllCabinRequests =
+        BEGIN requests := {} END;
+
+    position, direction, doors_status <-- GetElevatorState(elevator) =
+        BEGIN
+            position     := 0     ||
+            direction    := idle  ||
+            doors_status := FALSE
+        END
+
+END

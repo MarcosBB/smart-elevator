@@ -4,7 +4,7 @@ Especificação formal de um sistema inteligente de controle de múltiplos eleva
 
 ## Sobre o projeto
 
-O Smart Elevator modela o funcionamento de um conjunto de elevadores que atende solicitações de usuários em diferentes andares. A coordenação é descrita formalmente para que o comportamento do sistema possa ser analisado, validado e verificado segundo regras matemáticas precisas.
+O Smart Elevator modela o funcionamento de um conjunto de elevadores que atende solicitações de usuários em diferentes andares. A coordenação é descrita formalmente para que o comportamento do sistema possa ser analisado, validado e verificado segundo regras matemáticas precisas. Os requisitos do sistema estão detalhados em [Regras de Negócio](docs\business_rules.md).
 
 Neste projeto, o termo **sistema** refere-se ao modelo do controle dos elevadores, enquanto **especificação formal** refere-se à descrição desse sistema na linguagem do Método B.
 
@@ -39,6 +39,10 @@ O modelo pode ser analisado com ferramentas compatíveis com o Método B, como o
 ## Contexto acadêmico
 
 Este projeto foi desenvolvido como atividade da disciplina de Métodos Formais. Seu objetivo principal é aplicar especificação e verificação formal a um problema de controle concorrente: a coordenação de vários elevadores que compartilham chamadas, andares e recursos.
+
+## Implementation
+
+A IMPLEMENTATION que refina a máquina abstrata do projeto **Smart Elevator** está detalhada no [Plano de Implementacao - Smart Elevator (B-Method / Atelier-B)](docs\implementation.md).  
 
 ## Autores
 - Marcos Beraldo Barros
