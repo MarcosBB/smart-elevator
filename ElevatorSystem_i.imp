@@ -24,15 +24,109 @@ CONCRETE_VARIABLES
     cabin_req_i
 
 INVARIANT
-    /* ------- apenas tipagem das variáveis concretas ----------- */
-    current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)             &
-    travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                  &
-    doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                       &
-    pending_up_i       : (0..MAX_FLOOR) --> BOOL                            &
-    pending_down_i     : (0..MAX_FLOOR) --> BOOL                            &
-    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
-    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
-    cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL
+
+    /* =============================================================
+       Passo 3 — Invariante de Ligação (Linking Invariant)
+       -------------------------------------------------------------
+       Estrutura em três blocos:
+         A) Tipagem das variáveis concretas
+         B) Invariantes auxiliares de integridade (necessários para
+            que o provador consiga descarregar as POs de refinamento)
+         C) Relações de ligação entre abstratas e concretas
+       ============================================================= */
+
+    /* ----- A) Tipagem das variáveis concretas ------------------- */
+    current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)            &
+    travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                 &
+    doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                      &
+    pending_up_i       : (0..MAX_FLOOR) --> BOOL                           &
+    pending_down_i     : (0..MAX_FLOOR) --> BOOL                           &
+    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
+    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
+    cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL  &
+
+    /* ----- B) Invariantes auxiliares de integridade ------------- */
+
+    /* B1. Valores de assigned_up_i restritos a 0 (sentinela) ou
+          1..ELEVATOR_COUNT (elevador válido). Sem esta cláusula o
+          provador não consegue mostrar que a relação de ligação de
+          assigned_up_calls resulta em FLOORS +-> ELEVATORS. */
+    !ff.(ff : 0..MAX_FLOOR =>
+        (assigned_up_i(ff) = 0 or assigned_up_i(ff) : 1..ELEVATOR_COUNT))  &
+
+    /* B2. Análoga para assigned_down_i. */
+    !ff.(ff : 0..MAX_FLOOR =>
+        (assigned_down_i(ff) = 0 or assigned_down_i(ff) : 1..ELEVATOR_COUNT))  &
+
+    /* B3. Disjunção pendente/atribuído para subida:
+          um andar não pode estar simultaneamente pendente (flag TRUE)
+          e já atribuído a um elevador (sentinela != 0).
+          Traduz o invariante abstrato:
+            pending_up_calls /\ dom(assigned_up_calls) = {}  */
+    !ff.(ff : 0..MAX_FLOOR =>
+        not(pending_up_i(ff) = TRUE & assigned_up_i(ff) /= 0))  &
+
+    /* B4. Análoga para descida. */
+    !ff.(ff : 0..MAX_FLOOR =>
+        not(pending_down_i(ff) = TRUE & assigned_down_i(ff) /= 0))  &
+
+    /* B5. Restrições de segurança dos limites de andar para subida:
+          nunca existe chamada de subida pendente ou atribuída no
+          último andar (traduz os invariantes abstratos
+          pending_up_calls <: 0..(MAX_FLOOR-1) e
+          dom(assigned_up_calls) <: 0..(MAX_FLOOR-1)). */
+    pending_up_i(MAX_FLOOR) = FALSE  &
+    assigned_up_i(MAX_FLOOR) = 0     &
+
+    /* B6. Restrição de segurança dos limites de andar para descida:
+          nunca existe chamada de descida pendente ou atribuída no
+          térreo (traduz pending_down_calls <: 1..MAX_FLOOR e
+          dom(assigned_down_calls) <: 1..MAX_FLOOR). */
+    pending_down_i(0) = FALSE  &
+    assigned_down_i(0) = 0     &
+
+    /* B7. Segurança das portas: portas só podem estar abertas quando
+          o elevador está parado. Traduz o invariante abstrato:
+            doors_open~[{TRUE}] <: travel_direction~[{idle}]
+          Com as relações de ligação 1 e 3 (igualdade direta), a
+          expressão em termos concretos é idêntica. */
+    doors_open_i~[{TRUE}] <: travel_direction_i~[{idle}]  &
+
+    /* ----- C) Relações de ligação abstrato ↔ concreto ----------- */
+
+    /* C1–C3. Isomorfismo direto: tipo abstrato = tipo concreto. */
+    current_floor    = current_floor_i    &
+    travel_direction = travel_direction_i &
+    doors_open       = doors_open_i       &
+
+    /* C4. pending_up_calls reconstruída como conjunto de andares
+          cujo flag está TRUE. */
+    pending_up_calls =
+        {ff | ff : 0..MAX_FLOOR & pending_up_i(ff) = TRUE}  &
+
+    /* C5. pending_down_calls análoga. */
+    pending_down_calls =
+        {ff | ff : 0..MAX_FLOOR & pending_down_i(ff) = TRUE}  &
+
+    /* C6. assigned_up_calls reconstruída como função parcial:
+          apenas andares com sentinela != 0 entram no domínio. */
+    assigned_up_calls =
+        {ff, ee | ff : 0..MAX_FLOOR & ee : 1..ELEVATOR_COUNT &
+                  assigned_up_i(ff) /= 0 & ee = assigned_up_i(ff)}  &
+
+    /* C7. assigned_down_calls análoga. */
+    assigned_down_calls =
+        {ff, ee | ff : 0..MAX_FLOOR & ee : 1..ELEVATOR_COUNT &
+                  assigned_down_i(ff) /= 0 & ee = assigned_down_i(ff)}  &
+
+    /* C8. cabin_requests reconstruída via índice linearizado:
+          idx(e, f) = (e - 1) * (MAX_FLOOR + 1) + f + 1
+          A PO de WD (índice dentro de 1..EC*(MF+1)) é descarregável
+          automaticamente porque ee : 1..ELEVATOR_COUNT e
+          ff : 0..MAX_FLOOR são garantidos pelo quantificador. */
+    cabin_requests =
+        {ee, ff | ee : 1..ELEVATOR_COUNT & ff : 0..MAX_FLOOR &
+                  cabin_req_i((ee - 1) * (MAX_FLOOR + 1) + ff + 1) = TRUE}
 
 INITIALISATION
     /* ---- stub mínimo válido -------------------------------- */

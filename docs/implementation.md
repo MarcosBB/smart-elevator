@@ -13,7 +13,7 @@ deverâ ser feito, as decisóes de projeto e os quadros de rastreabilidade.
 |---|---|---|---|
 | 1 | Implementar o Contexto | `ElevatorContext_i.imp` | Concluído |
 | 2 | Definir a Arquitetura de Estado Concreto | `ElevatorSystem_i.imp` | Concluído |
-| 3 | Escrever o Invariante de Ligação (Linking Invariant) | `ElevatorSystem_i.imp` | Pendente |
+| 3 | Escrever o Invariante de Ligação (Linking Invariant) | `ElevatorSystem_i.imp` | Concluído |
 | 4 | Implementar a INITIALISATION com Loops Estruturados | `ElevatorSystem_i.imp` | Pendente |
 | 5 | Implementar Operaçóes Simples (Acesso Direto O(1)) | `ElevatorSystem_i.imp` | Pendente |
 | 6 | Implementar AssignElevatorUp e AssignElevatorDown | `ElevatorSystem_i.imp` | Pendente |
@@ -103,31 +103,102 @@ escalar. Isso obriga quatro padróes de codificação distintos.
 ## Passo 3 -- Escrever o Invariante de Ligação (Linking Invariant)
 
 **Arquivo:** `ElevatorSystem_i.imp` -- clâusula `INVARIANT`
-**Status:** Pendente
+**Status:** Concluído
 
 ### Descrição
 
-Acrescentar ao `INVARIANT` da IMPLEMENTATION a **relação de ligação** entre
-cada variâvel abstrata e sua representação concreta. Esse invariante ê o
-contrato formal que permite ao Atelier-B gerar as POs de refinamento para cada operação.
+O `INVARIANT` da IMPLEMENTATION foi estruturado em três blocos:
 
-### Quadro de rastreabilidade -- Passo 3
+- **Bloco A** — tipagem das variâveis concretas (necessârio para o verificador de tipos e para a geração das POs de WD).
+- **Bloco B** — invariantes auxiliares de integridade, que reforçam propriedades dos arrays concretos sem as quais o provador não consegue descarregar as POs de refinamento.
+- **Bloco C** — relações de ligação propriamente ditas, que expressam cada variâvel abstrata em função das concretas.
 
-| # | Variâvel abstrata | Relação de ligação | Finitude garantida por | Invariante auxiliar necessârio |
+### Bloco A — Tipagem das variâveis concretas
+
+```b
+current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)           &
+travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                &
+doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                     &
+pending_up_i       : (0..MAX_FLOOR) --> BOOL                          &
+pending_down_i     : (0..MAX_FLOOR) --> BOOL                          &
+assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)           &
+assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)           &
+cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL
+```
+
+### Bloco B — Invariantes auxiliares de integridade
+
+| Cláusula | Predicado concreto | Invariante abstrato traduzido |
+|---|---|---|
+| B1 | `!ff.(ff:0..MAX_FLOOR => assigned_up_i(ff)=0 or assigned_up_i(ff):1..ELEVATOR_COUNT)` | necessârio para C6 resultar em `FLOORS +-> ELEVATORS` |
+| B2 | `!ff.(ff:0..MAX_FLOOR => assigned_down_i(ff)=0 or assigned_down_i(ff):1..ELEVATOR_COUNT)` | necessârio para C7 resultar em `FLOORS +-> ELEVATORS` |
+| B3 | `!ff.(ff:0..MAX_FLOOR => not(pending_up_i(ff)=TRUE & assigned_up_i(ff)/=0))` | `pending_up_calls /\ dom(assigned_up_calls) = {}` |
+| B4 | `!ff.(ff:0..MAX_FLOOR => not(pending_down_i(ff)=TRUE & assigned_down_i(ff)/=0))` | `pending_down_calls /\ dom(assigned_down_calls) = {}` |
+| B5 | `pending_up_i(MAX_FLOOR)=FALSE & assigned_up_i(MAX_FLOOR)=0` | `pending_up_calls <: 0..(MAX_FLOOR-1)` e `dom(assigned_up_calls) <: 0..(MAX_FLOOR-1)` |
+| B6 | `pending_down_i(0)=FALSE & assigned_down_i(0)=0` | `pending_down_calls <: 1..MAX_FLOOR` e `dom(assigned_down_calls) <: 1..MAX_FLOOR` |
+| B7 | `doors_open_i~[{TRUE}] <: travel_direction_i~[{idle}]` | `doors_open~[{TRUE}] <: travel_direction~[{idle}]` (segurança das portas) |
+
+### Bloco C — Relações de ligação
+
+| # | Variâvel abstrata | Relação de ligação | Finitude garantida por | Padrão |
 |---|---|---|---|---|
-| 1 | `current_floor` | `current_floor = current_floor_i` | igualdade direta | -- |
-| 2 | `travel_direction` | `travel_direction = travel_direction_i` | igualdade direta | -- |
-| 3 | `doors_open` | `doors_open = doors_open_i` | igualdade direta | -- |
-| 4 | `pending_up_calls` | `{ff|ff:0..MAX_FLOOR & pending_up_i(ff)=TRUE}` | `0..MAX_FLOOR` finito por PROPERTIES | -- |
-| 5 | `pending_down_calls` | `{ff|ff:0..MAX_FLOOR & pending_down_i(ff)=TRUE}` | `0..MAX_FLOOR` finito por PROPERTIES | -- |
-| 6 | `assigned_up_calls` | `{ff,ee|...& assigned_up_i(ff)/=0 & ee=assigned_up_i(ff)}` | `0..MAX_FLOOR` finito por PROPERTIES | `!ff.(ff:0..MAX_FLOOR => assigned_up_i(ff)=0 or assigned_up_i(ff):1..ELEVATOR_COUNT)` |
-| 7 | `assigned_down_calls` | `{ff,ee|...& assigned_down_i(ff)/=0 & ee=assigned_down_i(ff)}` | `0..MAX_FLOOR` finito por PROPERTIES | `!ff.(ff:0..MAX_FLOOR => assigned_down_i(ff)=0 or assigned_down_i(ff):1..ELEVATOR_COUNT)` |
-| 8 | `cabin_requests` | `{ee,ff|...& cabin_req_i((ee-1)*(MAX_FLOOR+1)+ff+1)=TRUE}` | ambos os intervalos finitos | WD: `1<=(ee-1)*(MAX_FLOOR+1)+ff+1<=ELEVATOR_COUNT*(MAX_FLOOR+1)` |
+| C1 | `current_floor` | `current_floor = current_floor_i` | igualdade direta | Isomorfismo |
+| C2 | `travel_direction` | `travel_direction = travel_direction_i` | igualdade direta | Isomorfismo |
+| C3 | `doors_open` | `doors_open = doors_open_i` | igualdade direta | Isomorfismo |
+| C4 | `pending_up_calls` | `{ff\|ff:0..MAX_FLOOR & pending_up_i(ff)=TRUE}` | `0..MAX_FLOOR` finito por PROPERTIES | Flag BOOL |
+| C5 | `pending_down_calls` | `{ff\|ff:0..MAX_FLOOR & pending_down_i(ff)=TRUE}` | `0..MAX_FLOOR` finito por PROPERTIES | Flag BOOL |
+| C6 | `assigned_up_calls` | `{ff,ee\|ff:0..MAX_FLOOR & ee:1..ELEVATOR_COUNT & assigned_up_i(ff)/=0 & ee=assigned_up_i(ff)}` | `0..MAX_FLOOR` finito por PROPERTIES | Sentinela 0 |
+| C7 | `assigned_down_calls` | `{ff,ee\|ff:0..MAX_FLOOR & ee:1..ELEVATOR_COUNT & assigned_down_i(ff)/=0 & ee=assigned_down_i(ff)}` | `0..MAX_FLOOR` finito por PROPERTIES | Sentinela 0 |
+| C8 | `cabin_requests` | `{ee,ff\|ee:1..ELEVATOR_COUNT & ff:0..MAX_FLOOR & cabin_req_i((ee-1)*(MAX_FLOOR+1)+ff+1)=TRUE}` | ambos os intervalos finitos por PROPERTIES | Linearização |
 
-### Pontos de atenção
+### Código implementado
 
-- O invariante auxiliar das variâveis 6 e 7 ê necessârio para o provador mostrar que `assigned_*_calls` ê função parcial `FLOORS +-> ELEVATORS`.
-- O invariante abstrato `pending_up_calls /\ dom(assigned_up_calls) = {}` se traduz na condição concreta: não pode ser que `pending_up_i(ff)=TRUE` e `assigned_up_i(ff)/=0` ao mesmo tempo.
+```b
+INVARIANT
+
+    /* Bloco A: tipagem das variâveis concretas */
+    current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)            &
+    travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                 &
+    doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                      &
+    pending_up_i       : (0..MAX_FLOOR) --> BOOL                           &
+    pending_down_i     : (0..MAX_FLOOR) --> BOOL                           &
+    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
+    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
+    cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL  &
+
+    /* Bloco B: invariantes auxiliares de integridade */
+    !ff.(ff : 0..MAX_FLOOR =>
+        (assigned_up_i(ff) = 0 or assigned_up_i(ff) : 1..ELEVATOR_COUNT))  &
+    !ff.(ff : 0..MAX_FLOOR =>
+        (assigned_down_i(ff) = 0 or assigned_down_i(ff) : 1..ELEVATOR_COUNT))  &
+    !ff.(ff : 0..MAX_FLOOR =>
+        not(pending_up_i(ff) = TRUE & assigned_up_i(ff) /= 0))  &
+    !ff.(ff : 0..MAX_FLOOR =>
+        not(pending_down_i(ff) = TRUE & assigned_down_i(ff) /= 0))  &
+    pending_up_i(MAX_FLOOR) = FALSE  &
+    assigned_up_i(MAX_FLOOR) = 0     &
+    pending_down_i(0) = FALSE        &
+    assigned_down_i(0) = 0           &
+    doors_open_i~[{TRUE}] <: travel_direction_i~[{idle}]  &
+
+    /* Bloco C: relações de ligação abstrato <-> concreto */
+    current_floor    = current_floor_i    &
+    travel_direction = travel_direction_i &
+    doors_open       = doors_open_i       &
+    pending_up_calls =
+        {ff | ff : 0..MAX_FLOOR & pending_up_i(ff) = TRUE}  &
+    pending_down_calls =
+        {ff | ff : 0..MAX_FLOOR & pending_down_i(ff) = TRUE}  &
+    assigned_up_calls =
+        {ff, ee | ff : 0..MAX_FLOOR & ee : 1..ELEVATOR_COUNT &
+                  assigned_up_i(ff) /= 0 & ee = assigned_up_i(ff)}  &
+    assigned_down_calls =
+        {ff, ee | ff : 0..MAX_FLOOR & ee : 1..ELEVATOR_COUNT &
+                  assigned_down_i(ff) /= 0 & ee = assigned_down_i(ff)}  &
+    cabin_requests =
+        {ee, ff | ee : 1..ELEVATOR_COUNT & ff : 0..MAX_FLOOR &
+                  cabin_req_i((ee - 1) * (MAX_FLOOR + 1) + ff + 1) = TRUE}
+```
 
 ---
 
