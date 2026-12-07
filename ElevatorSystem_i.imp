@@ -129,8 +129,64 @@ INVARIANT
                   cabin_req_i((ee - 1) * (MAX_FLOOR + 1) + ff + 1) = TRUE}
 
 INITIALISATION
-    /* ---- stub mínimo válido -------------------------------- */
-    skip
+    /* =============================================================
+       Passo 4 — Inicialização com loops estruturados
+       -------------------------------------------------------------
+       B0 não aceita produto cartesiano (1..N) * {v} em IMPLEMENTATION.
+       Cada array é inicializado por um loop WHILE com INVARIANT e
+       VARIANT explícitos, exigidos pelo Atelier-B para gerar as POs
+       de terminação e preservação.
+
+       Substituição paralela (||) também não é permitida em B0 dentro
+       de IMPLEMENTATION; as atribuições do corpo de cada loop são
+       sequenciais (;).
+
+       Três loops agrupados por domínio coincidente:
+         L1 — domínio 1..ELEVATOR_COUNT  (elevadores)
+         L2 — domínio 0..MAX_FLOOR       (andares)
+         L3 — domínio 1..EC*(MF+1)       (células de cabine)
+       ============================================================= */
+    VAR ii IN
+
+        /* ----- L1: arrays indexados por elevador (1..ELEVATOR_COUNT) */
+        ii := 1;
+        WHILE ii <= ELEVATOR_COUNT DO
+            current_floor_i(ii)    := 0;
+            travel_direction_i(ii) := idle;
+            doors_open_i(ii)       := FALSE;
+            ii := ii + 1
+        INVARIANT
+            ii : 1..(ELEVATOR_COUNT + 1)
+        VARIANT
+            ELEVATOR_COUNT + 1 - ii
+        END;
+
+        /* ----- L2: arrays indexados por andar (0..MAX_FLOOR) */
+        ii := 0;
+        WHILE ii <= MAX_FLOOR DO
+            pending_up_i(ii)    := FALSE;
+            pending_down_i(ii)  := FALSE;
+            assigned_up_i(ii)   := 0;
+            assigned_down_i(ii) := 0;
+            ii := ii + 1
+        INVARIANT
+            ii : 0..(MAX_FLOOR + 1)
+        VARIANT
+            MAX_FLOOR + 1 - ii
+        END;
+
+        /* ----- L3: array linearizado de cabine (1..EC*(MF+1)) */
+        ii := 1;
+        WHILE ii <= ELEVATOR_COUNT * (MAX_FLOOR + 1) DO
+            cabin_req_i(ii) := FALSE;
+            ii := ii + 1
+        INVARIANT
+            ii : 1..(ELEVATOR_COUNT * (MAX_FLOOR + 1) + 1)
+        VARIANT
+            ELEVATOR_COUNT * (MAX_FLOOR + 1) + 1 - ii
+        END
+
+    END
 
 OPERATIONS
 

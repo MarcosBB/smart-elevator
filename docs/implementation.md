@@ -14,7 +14,7 @@ deverâ ser feito, as decisóes de projeto e os quadros de rastreabilidade.
 | 1 | Implementar o Contexto | `ElevatorContext_i.imp` | Concluído |
 | 2 | Definir a Arquitetura de Estado Concreto | `ElevatorSystem_i.imp` | Concluído |
 | 3 | Escrever o Invariante de Ligação (Linking Invariant) | `ElevatorSystem_i.imp` | Concluído |
-| 4 | Implementar a INITIALISATION com Loops Estruturados | `ElevatorSystem_i.imp` | Pendente |
+| 4 | Implementar a INITIALISATION com Loops Estruturados | `ElevatorSystem_i.imp` | Concluído |
 | 5 | Implementar Operaçóes Simples (Acesso Direto O(1)) | `ElevatorSystem_i.imp` | Pendente |
 | 6 | Implementar AssignElevatorUp e AssignElevatorDown | `ElevatorSystem_i.imp` | Pendente |
 | 7 | Implementar MoveOneStep e OpenDoors | `ElevatorSystem_i.imp` | Pendente |
@@ -205,13 +205,17 @@ INVARIANT
 ## Passo 4 -- Implementar a INITIALISATION com Loops Estruturados
 
 **Arquivo:** `ElevatorSystem_i.imp` -- clâusula `INITIALISATION`
-**Status:** Pendente
+**Status:** Concluído
 
 ### Descrição
 
-A notação `(1..N) * {v}` ê aceita na mâquina abstrata mas **não** em B0.
-Cada array deve ser inicializado por um loop `WHILE` com invariante e variante
-explícitos, exigidos pelo Atelier-B para gerar POs de terminação e preservação.
+`INITIALISATION` em IMPLEMENTATION B0 não aceita produto cartesiano `(1..N) * {v}` nem
+substituição paralela `||`. Cada array é percorrido por um loop `WHILE` com `INVARIANT`
+e `VARIANT` explícitos, e as atribuições dentro do corpo de cada loop são sequenciais (`;`).
+
+Foram usados três loops agrupados por domínio coincidente para minimizar o número de loops.
+Após os três loops todos os invariantes do Bloco B e do Bloco C (Passo 3) são satisfeitos:
+conjuntos vazios, funções parciais vazias, sentinelas em 0 e flags em FALSE.
 
 ### Quadro de rastreabilidade -- Passo 4
 
@@ -228,8 +232,101 @@ explícitos, exigidos pelo Atelier-B para gerar POs de terminação e preservaç
 | L1, L2, L3 | INV-INIT | Invariante da IMPLEMENTATION estabelecido após os 3 loops |
 | L1, L2, L3 | LOOP-INV-EST | Invariante do loop estabelecido antes da primeira iteração |
 | L1, L2, L3 | LOOP-INV-PRES | Invariante do loop preservado a cada iteração |
-| L1, L2, L3 | LOOP-VAR-POS | Variante ê positivo enquanto a guarda ê verdadeira |
+| L1, L2, L3 | LOOP-VAR-POS | Variante é positivo enquanto a guarda é verdadeira |
 | L1, L2, L3 | LOOP-VAR-DEC | Variante decresce estritamente a cada iteração |
+
+### Decisões aplicadas
+
+**D1 — Sem substituição paralela (`||`) no corpo dos loops.**
+Em IMPLEMENTATION B0, o Atelier-B não aceita `||` em nenhuma posição — nem na
+`INITIALISATION` nem nas `OPERATIONS`. Todas as atribuições dentro de cada loop
+são sequenciais, separadas por `;`. Como cada atribuição escreve em uma variável
+distinta, a semântica é idêntica à versão paralela: não há dependência entre elas
+que exigisse execução simultânea.
+
+**D2 — `VAR ii IN ... END` para a variável de controle.**
+O contador `ii` é declarado como variável local com `VAR ii IN ... END`, o que o
+mantém fora do escopo das `CONCRETE_VARIABLES`. Isso evita que o Atelier-B gere
+POs de preservação de invariante para `ii` em cada operação do sistema — `ii`
+existe apenas durante a inicialização.
+
+**D3 — Três loops agrupados por domínio coincidente.**
+Variáveis cujos arrays têm o mesmo domínio são inicializadas no mesmo loop,
+minimizando o número de loops e de POs geradas:
+- L1 agrupa `current_floor_i`, `travel_direction_i` e `doors_open_i` (domínio `1..ELEVATOR_COUNT`).
+- L2 agrupa `pending_up_i`, `pending_down_i`, `assigned_up_i` e `assigned_down_i` (domínio `0..MAX_FLOOR`).
+- L3 inicializa `cabin_req_i` sozinha pois seu domínio `1..ELEVATOR_COUNT*(MAX_FLOOR+1)` não coincide com nenhum outro.
+
+**D4 — Invariante do loop cobre o valor de saída (`limite + 1`).**
+O invariante de cada loop declara `ii : 1..(ELEVATOR_COUNT+1)` (e análogos), não
+`ii : 1..ELEVATOR_COUNT`. Isso é necessário porque, ao término do loop, `ii` vale
+`limite + 1` (a guarda acabou de falhar). Se o invariante não cobrisse esse valor,
+o Atelier-B não conseguiria provar a preservação na última iteração.
+
+**D5 — Variante `limite + 1 - ii` garante terminação.**
+O variante começa positivo (pois `ii <= limite` na entrada), decresce em 1 a cada
+iteração (`ii := ii + 1`) e chega a 0 quando `ii = limite + 1`. O Atelier-B gera
+duas POs para cada variante: positividade enquanto a guarda vale, e decrescimento
+estrito — ambas descarregáveis automaticamente pela aritmética.
+
+**D6 — Estado inicial satisfaz o Linking Invariant do Passo 3.**
+Após os três loops, todos os predicados do Bloco B e do Bloco C são satisfeitos:
+
+| Bloco | Predicado | Valor após inicialização |
+|---|---|---|
+| C1 | `current_floor = current_floor_i` | `ELEVATORS * {0}` em ambos |
+| C2 | `travel_direction = travel_direction_i` | `ELEVATORS * {idle}` em ambos |
+| C3 | `doors_open = doors_open_i` | `ELEVATORS * {FALSE}` em ambos |
+| C4 | `pending_up_calls = {ff\|pending_up_i(ff)=TRUE}` | conjunto vazio (todos FALSE) |
+| C5 | `pending_down_calls = {ff\|pending_down_i(ff)=TRUE}` | conjunto vazio (todos FALSE) |
+| C6 | `assigned_up_calls = {ff,ee\|assigned_up_i(ff)/=0 & ...}` | função parcial vazia (todos 0) |
+| C7 | `assigned_down_calls = {ff,ee\|assigned_down_i(ff)/=0 & ...}` | função parcial vazia (todos 0) |
+| C8 | `cabin_requests = {ee,ff\|cabin_req_i(idx)=TRUE}` | relação vazia (todos FALSE) |
+| B1–B2 | `assigned_*_i(ff) = 0 or ...` | trivialmente satisfeito (todos 0) |
+| B3–B4 | `not(pending_*_i(ff)=TRUE & assigned_*_i(ff)/=0)` | trivialmente satisfeito |
+| B5–B6 | limites de andar para subida/descida | `FALSE` e `0` nos andares críticos |
+| B7 | `doors_open_i~[{TRUE}] <: travel_direction_i~[{idle}]` | `{}  <: ELEVATORS` (trivial) |
+
+### Código implementado
+
+```b
+INITIALISATION
+    VAR ii IN
+
+        /* L1: arrays indexados por elevador (1..ELEVATOR_COUNT) */
+        ii := 1;
+        WHILE ii <= ELEVATOR_COUNT DO
+            current_floor_i(ii)    := 0;
+            travel_direction_i(ii) := idle;
+            doors_open_i(ii)       := FALSE;
+            ii := ii + 1
+        INVARIANT ii : 1..(ELEVATOR_COUNT + 1)
+        VARIANT   ELEVATOR_COUNT + 1 - ii
+        END;
+
+        /* L2: arrays indexados por andar (0..MAX_FLOOR) */
+        ii := 0;
+        WHILE ii <= MAX_FLOOR DO
+            pending_up_i(ii)    := FALSE;
+            pending_down_i(ii)  := FALSE;
+            assigned_up_i(ii)   := 0;
+            assigned_down_i(ii) := 0;
+            ii := ii + 1
+        INVARIANT ii : 0..(MAX_FLOOR + 1)
+        VARIANT   MAX_FLOOR + 1 - ii
+        END;
+
+        /* L3: array linearizado de cabine (1..EC*(MF+1)) */
+        ii := 1;
+        WHILE ii <= ELEVATOR_COUNT * (MAX_FLOOR + 1) DO
+            cabin_req_i(ii) := FALSE;
+            ii := ii + 1
+        INVARIANT ii : 1..(ELEVATOR_COUNT * (MAX_FLOOR + 1) + 1)
+        VARIANT   ELEVATOR_COUNT * (MAX_FLOOR + 1) + 1 - ii
+        END
+
+    END
+```
 
 ---
 
