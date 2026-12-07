@@ -134,7 +134,9 @@ OPERATIONS
 
     RequestHallUp(requested_floor) =
         PRE
-            requested_floor : FLOORS & requested_floor < MAX_FLOOR &
+            requested_floor : INTEGER &
+            requested_floor >= 0 & requested_floor <= MAX_FLOOR &
+            requested_floor < MAX_FLOOR &
             requested_floor /: pending_up_calls &
             requested_floor /: dom(assigned_up_calls)
         THEN
@@ -158,7 +160,9 @@ OPERATIONS
 
     RequestHallDown(requested_floor) =
         PRE
-            requested_floor : FLOORS & requested_floor > 0 &
+            requested_floor : INTEGER &
+            requested_floor >= 0 & requested_floor <= MAX_FLOOR &
+            requested_floor > 0 &
             requested_floor /: pending_down_calls &
             requested_floor /: dom(assigned_down_calls)
         THEN
@@ -187,6 +191,8 @@ OPERATIONS
 
     AssignElevatorUp(call_floor) =
         PRE
+            call_floor : INTEGER &
+            call_floor >= 0 & call_floor <= MAX_FLOOR &
             call_floor : pending_up_calls
         THEN
             ANY chosen_elevator WHERE
@@ -213,6 +219,8 @@ OPERATIONS
 
     AssignElevatorDown(call_floor) =
         PRE
+            call_floor : INTEGER &
+            call_floor >= 0 & call_floor <= MAX_FLOOR &
             call_floor : pending_down_calls
         THEN
             ANY chosen_elevator WHERE
@@ -241,7 +249,9 @@ OPERATIONS
 
     RequestCabin(elevator, destination_floor) =
         PRE
-            elevator : ELEVATORS & destination_floor : FLOORS &
+            elevator : INTEGER & destination_floor : INTEGER &
+            elevator >= 1 & elevator <= ELEVATOR_COUNT &
+            destination_floor >= 0 & destination_floor <= MAX_FLOOR &
             destination_floor /= current_floor(elevator) &
             destination_floor /: cabin_requests[{elevator}]
         THEN
@@ -266,7 +276,9 @@ OPERATIONS
 
     MoveOneStep(elevator) =
         PRE
-            elevator : ELEVATORS & doors_open(elevator) = FALSE
+            elevator : INTEGER &
+            elevator >= 1 & elevator <= ELEVATOR_COUNT &
+            doors_open(elevator) = FALSE
         THEN
             LET targets BE
                 /* todos os andares que este elevador precisa visitar */
@@ -314,7 +326,9 @@ OPERATIONS
 
     OpenDoors(elevator) =
         PRE
-            elevator : ELEVATORS & doors_open(elevator) = FALSE &
+            elevator : INTEGER &
+            elevator >= 1 & elevator <= ELEVATOR_COUNT &
+            doors_open(elevator) = FALSE &
             (
                 current_floor(elevator) : cabin_requests[{elevator}]      or
                 current_floor(elevator) : assigned_up_calls~[{elevator}]  or
@@ -353,7 +367,9 @@ OPERATIONS
 
     CloseDoors(elevator) =
         PRE
-            elevator : ELEVATORS & doors_open(elevator) = TRUE
+            elevator : INTEGER &
+            elevator >= 1 & elevator <= ELEVATOR_COUNT &
+            doors_open(elevator) = TRUE
         THEN
             doors_open(elevator) := FALSE
         END;
@@ -378,11 +394,10 @@ OPERATIONS
        itera sobre índices concretos e chama a consulta para cada um.
     -------------------------------------------------------- */
 
-    /* estado completo de um elevador: três escalares em uma chamada */
     position, direction, doors_status
         <-- GetElevatorState(elevator) =
         PRE
-            elevator : ELEVATORS
+            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             position     := current_floor(elevator)     ||
             direction    := travel_direction(elevator)  ||
@@ -391,59 +406,50 @@ OPERATIONS
 
     position <-- GetElevatorPosition(elevator) =
         PRE
-            elevator : ELEVATORS
+            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             position := current_floor(elevator)
         END;
 
     direction <-- GetElevatorDirection(elevator) =
         PRE
-            elevator : ELEVATORS
+            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             direction := travel_direction(elevator)
         END;
 
     doors_status <-- GetElevatorDoorsStatus(elevator) =
         PRE
-            elevator : ELEVATORS
+            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             doors_status := doors_open(elevator)
         END;
 
-    /* consulta pontual: o elevador 'elevator' tem o andar 'query_floor'
-       como destino de cabine pendente?
-       Substitui GetElevatorCabinRequests, que retornava um conjunto. */
     has_cabin_request <-- QueryCabinRequest(elevator, query_floor) =
         PRE
-            elevator : ELEVATORS & query_floor : FLOORS
+            elevator    : INTEGER & elevator    >= 1 & elevator    <= ELEVATOR_COUNT &
+            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             has_cabin_request := bool(query_floor : cabin_requests[{elevator}])
         END;
 
-    /* consulta pontual: o andar 'query_floor' tem chamada de subida pendente
-       (ainda não atribuída)?
-       Substitui GetPendingCalls, que retornava um subconjunto. */
     is_pending <-- QueryPendingUp(query_floor) =
         PRE
-            query_floor : FLOORS
+            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             is_pending := bool(query_floor : pending_up_calls)
         END;
 
-    /* consulta pontual: o andar 'query_floor' tem chamada de descida pendente? */
     is_pending <-- QueryPendingDown(query_floor) =
         PRE
-            query_floor : FLOORS
+            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             is_pending := bool(query_floor : pending_down_calls)
         END;
 
-    /* consulta pontual: qual elevador está atribuído para subida no andar
-       'query_floor'? Retorna 0 se não houver atribuição (0 ∉ ELEVATORS).
-       Substitui GetAssignedCalls, que retornava uma função parcial. */
     assigned_elevator <-- QueryAssignedUp(query_floor) =
         PRE
-            query_floor : FLOORS
+            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             IF query_floor : dom(assigned_up_calls) THEN
                 assigned_elevator := assigned_up_calls(query_floor)
@@ -452,11 +458,9 @@ OPERATIONS
             END
         END;
 
-    /* consulta pontual: qual elevador está atribuído para descida no andar
-       'query_floor'? Retorna 0 se não houver atribuição. */
     assigned_elevator <-- QueryAssignedDown(query_floor) =
         PRE
-            query_floor : FLOORS
+            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             IF query_floor : dom(assigned_down_calls) THEN
                 assigned_elevator := assigned_down_calls(query_floor)
@@ -464,4 +468,3 @@ OPERATIONS
                 assigned_elevator := 0
             END
         END
-END
