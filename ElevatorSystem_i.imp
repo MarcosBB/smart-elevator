@@ -55,7 +55,7 @@ INVARIANT
     pending_down_i     : (0..MAX_FLOOR) --> BOOL                           &
     assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
     assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
-    cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL  &
+    cabin_req_i        : 1..CABIN_SIZE --> BOOL  &
 
     /* ----- B) Invariantes de segurança pontuais (B0 puro) -------
        B1–B4 (quantificadores universais) e B7 (imagem inversa)
@@ -97,7 +97,7 @@ INITIALISATION
        Três loops agrupados por domínio coincidente:
          L1 — domínio 1..ELEVATOR_COUNT  (elevadores)
          L2 — domínio 0..MAX_FLOOR       (andares)
-         L3 — domínio 1..EC*(MF+1)       (células de cabine)
+         L3 — domínio 1..CABIN_SIZE      (array de cabines)
        ============================================================= */
     VAR ii IN
 
@@ -128,15 +128,15 @@ INITIALISATION
             MAX_FLOOR + 1 - ii
         END;
 
-        /* ----- L3: array linearizado de cabine (1..EC*(MF+1)) */
+        /* ----- L3: array linearizado de cabine (1..CABIN_SIZE) */
         ii := 1;
-        WHILE ii <= ELEVATOR_COUNT * (MAX_FLOOR + 1) DO
+        WHILE ii <= CABIN_SIZE DO
             cabin_req_i(ii) := FALSE;
             ii := ii + 1
         INVARIANT
-            ii : 1..(ELEVATOR_COUNT * (MAX_FLOOR + 1) + 1)
+            ii : 1..(CABIN_SIZE + 1)
         VARIANT
-            ELEVATOR_COUNT * (MAX_FLOOR + 1) + 1 - ii
+            CABIN_SIZE + 1 - ii
         END
 
     END

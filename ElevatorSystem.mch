@@ -134,10 +134,9 @@ OPERATIONS
 
     RequestHallUp(requested_floor) =
         PRE
-            requested_floor : INTEGER &
-            requested_floor >= 0 & requested_floor <= MAX_FLOOR &
-            requested_floor < MAX_FLOOR &
-            requested_floor /: pending_up_calls &
+            requested_floor : 0..MAX_FLOOR          &
+            requested_floor < MAX_FLOOR             &
+            requested_floor /: pending_up_calls     &
             requested_floor /: dom(assigned_up_calls)
         THEN
             pending_up_calls := pending_up_calls \/ {requested_floor}
@@ -145,7 +144,7 @@ OPERATIONS
 
     is_valid <-- RequestHallUp_OK(requested_floor) =
         PRE
-            requested_floor : INTEGER
+            requested_floor : INT
         THEN
             IF requested_floor : FLOORS THEN
                 is_valid := bool(
@@ -160,10 +159,9 @@ OPERATIONS
 
     RequestHallDown(requested_floor) =
         PRE
-            requested_floor : INTEGER &
-            requested_floor >= 0 & requested_floor <= MAX_FLOOR &
-            requested_floor > 0 &
-            requested_floor /: pending_down_calls &
+            requested_floor : 0..MAX_FLOOR          &
+            requested_floor > 0                     &
+            requested_floor /: pending_down_calls   &
             requested_floor /: dom(assigned_down_calls)
         THEN
             pending_down_calls := pending_down_calls \/ {requested_floor}
@@ -171,7 +169,7 @@ OPERATIONS
 
     is_valid <-- RequestHallDown_OK(requested_floor) =
         PRE
-            requested_floor : INTEGER
+            requested_floor : INT
         THEN
             IF requested_floor : FLOORS THEN
                 is_valid := bool(
@@ -191,7 +189,7 @@ OPERATIONS
 
     AssignElevatorUp(call_floor) =
         PRE
-            call_floor : INTEGER &
+            call_floor : INT &
             call_floor >= 0 & call_floor <= MAX_FLOOR &
             call_floor : pending_up_calls
         THEN
@@ -208,7 +206,7 @@ OPERATIONS
 
     is_valid <-- AssignElevatorUp_OK(call_floor) =
         PRE
-            call_floor : INTEGER
+            call_floor : INT
         THEN
             IF call_floor : FLOORS THEN
                 is_valid := bool(call_floor : pending_up_calls)
@@ -219,7 +217,7 @@ OPERATIONS
 
     AssignElevatorDown(call_floor) =
         PRE
-            call_floor : INTEGER &
+            call_floor : INT &
             call_floor >= 0 & call_floor <= MAX_FLOOR &
             call_floor : pending_down_calls
         THEN
@@ -236,7 +234,7 @@ OPERATIONS
 
     is_valid <-- AssignElevatorDown_OK(call_floor) =
         PRE
-            call_floor : INTEGER
+            call_floor : INT
         THEN
             IF call_floor : FLOORS THEN
                 is_valid := bool(call_floor : pending_down_calls)
@@ -249,7 +247,7 @@ OPERATIONS
 
     RequestCabin(elevator, destination_floor) =
         PRE
-            elevator : INTEGER & destination_floor : INTEGER &
+            elevator : INT & destination_floor : INT &
             elevator >= 1 & elevator <= ELEVATOR_COUNT &
             destination_floor >= 0 & destination_floor <= MAX_FLOOR &
             destination_floor /= current_floor(elevator) &
@@ -260,7 +258,7 @@ OPERATIONS
 
     is_valid <-- RequestCabin_OK(elevator, destination_floor) =
         PRE
-            elevator : INTEGER & destination_floor : INTEGER
+            elevator : INT & destination_floor : INT
         THEN
             IF elevator : ELEVATORS & destination_floor : FLOORS THEN
                 is_valid := bool(
@@ -276,7 +274,7 @@ OPERATIONS
 
     MoveOneStep(elevator) =
         PRE
-            elevator : INTEGER &
+            elevator : INT &
             elevator >= 1 & elevator <= ELEVATOR_COUNT &
             doors_open(elevator) = FALSE
         THEN
@@ -313,7 +311,7 @@ OPERATIONS
 
     is_valid <-- MoveOneStep_OK(elevator) =
         PRE
-            elevator : INTEGER
+            elevator : INT
         THEN
             IF elevator : ELEVATORS THEN
                 is_valid := bool(doors_open(elevator) = FALSE)
@@ -326,7 +324,7 @@ OPERATIONS
 
     OpenDoors(elevator) =
         PRE
-            elevator : INTEGER &
+            elevator : INT &
             elevator >= 1 & elevator <= ELEVATOR_COUNT &
             doors_open(elevator) = FALSE &
             (
@@ -349,7 +347,7 @@ OPERATIONS
 
     is_valid <-- OpenDoors_OK(elevator) =
         PRE
-            elevator : INTEGER
+            elevator : INT
         THEN
             IF elevator : ELEVATORS THEN
                 is_valid := bool(
@@ -367,7 +365,7 @@ OPERATIONS
 
     CloseDoors(elevator) =
         PRE
-            elevator : INTEGER &
+            elevator : INT &
             elevator >= 1 & elevator <= ELEVATOR_COUNT &
             doors_open(elevator) = TRUE
         THEN
@@ -376,7 +374,7 @@ OPERATIONS
 
     is_valid <-- CloseDoors_OK(elevator) =
         PRE
-            elevator : INTEGER
+            elevator : INT
         THEN
             IF elevator : ELEVATORS THEN
                 is_valid := bool(doors_open(elevator) = TRUE)
@@ -387,7 +385,7 @@ OPERATIONS
     
     /* ---------- Consultas do estado dos elevadores ----------
        Todas as assinaturas retornam apenas tipos concretos
-       (INTEGER, BOOL, DIRECTION) para permitir a geração
+       (INT, BOOL, DIRECTION) para permitir a geração
        automática de código C pelo Atelier-B (Dica 4 do enunciado).
        Consultas que precisariam retornar conjuntos ou relações
        são substituídas por consultas pontuais escalares: a interface
@@ -397,7 +395,7 @@ OPERATIONS
     position, direction, doors_status
         <-- GetElevatorState(elevator) =
         PRE
-            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
+            elevator : INT & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             position     := current_floor(elevator)     ||
             direction    := travel_direction(elevator)  ||
@@ -406,50 +404,50 @@ OPERATIONS
 
     position <-- GetElevatorPosition(elevator) =
         PRE
-            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
+            elevator : INT & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             position := current_floor(elevator)
         END;
 
     direction <-- GetElevatorDirection(elevator) =
         PRE
-            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
+            elevator : INT & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             direction := travel_direction(elevator)
         END;
 
     doors_status <-- GetElevatorDoorsStatus(elevator) =
         PRE
-            elevator : INTEGER & elevator >= 1 & elevator <= ELEVATOR_COUNT
+            elevator : INT & elevator >= 1 & elevator <= ELEVATOR_COUNT
         THEN
             doors_status := doors_open(elevator)
         END;
 
     has_cabin_request <-- QueryCabinRequest(elevator, query_floor) =
         PRE
-            elevator    : INTEGER & elevator    >= 1 & elevator    <= ELEVATOR_COUNT &
-            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
+            elevator    : INT & elevator    >= 1 & elevator    <= ELEVATOR_COUNT &
+            query_floor : INT & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             has_cabin_request := bool(query_floor : cabin_requests[{elevator}])
         END;
 
     is_pending <-- QueryPendingUp(query_floor) =
         PRE
-            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
+            query_floor : INT & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             is_pending := bool(query_floor : pending_up_calls)
         END;
 
     is_pending <-- QueryPendingDown(query_floor) =
         PRE
-            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
+            query_floor : INT & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             is_pending := bool(query_floor : pending_down_calls)
         END;
 
     assigned_elevator <-- QueryAssignedUp(query_floor) =
         PRE
-            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
+            query_floor : INT & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             IF query_floor : dom(assigned_up_calls) THEN
                 assigned_elevator := assigned_up_calls(query_floor)
@@ -460,7 +458,7 @@ OPERATIONS
 
     assigned_elevator <-- QueryAssignedDown(query_floor) =
         PRE
-            query_floor : INTEGER & query_floor >= 0 & query_floor <= MAX_FLOOR
+            query_floor : INT & query_floor >= 0 & query_floor <= MAX_FLOOR
         THEN
             IF query_floor : dom(assigned_down_calls) THEN
                 assigned_elevator := assigned_down_calls(query_floor)
