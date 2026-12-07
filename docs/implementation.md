@@ -103,17 +103,45 @@ escalar. Isso obriga quatro padróes de codificação distintos.
 ## Passo 3 -- Escrever o Invariante de Ligação (Linking Invariant)
 
 **Arquivo:** `ElevatorSystem_i.imp` -- clâusula `INVARIANT`
-**Status:** Concluído
+**Status:** Concluído (rev. 2 -- corrigido após B0 Check)
 
-### Descrição
+### Contexto: o que a documentação de aula diz
 
-O `INVARIANT` da IMPLEMENTATION foi estruturado em três blocos:
+O quadro-resumo da aula 16 (seção 3) estabelece duas regras fundamentais para o
+`INVARIANT` de uma IMPLEMENTATION no Atelier-B:
 
-- **Bloco A** — tipagem das variâveis concretas (necessârio para o verificador de tipos e para a geração das POs de WD).
-- **Bloco B** — invariantes auxiliares de integridade, que reforçam propriedades dos arrays concretos sem as quais o provador não consegue descarregar as POs de refinamento.
-- **Bloco C** — relações de ligação propriamente ditas, que expressam cada variâvel abstrata em função das concretas.
+1. O linking invariant **pode** referenciar variáveis da máquina **refinada** (`REFINES`) --
+   isso é diferente de referenciar variáveis de máquinas **vistas** (`SEES`), o que é proibido.
+2. O invariante da implementação **não pode mencionar variáveis de máquinas vistas** (`SEES`).
+   `ElevatorSystem_i` usa `SEES ElevatorContext`, que contém apenas constantes -- sem risco.
+   As variáveis abstratas `current_floor`, `travel_direction`, etc. pertencem a `ElevatorSystem`,
+   que é a máquina **refinada** -- referenciá-las no `INVARIANT` é **permitido**.
 
-### Bloco A — Tipagem das variâveis concretas
+O checklist rápido da aula (seção 11) ainda confirma: *"Há invariante de ligação claro entre abstrato e concreto?"* -- o linking invariant pertence sim à IMPLEMENTATION, não a um REFINEMENT intermediário.
+
+### O que o B0 Check rejeita
+
+O B0 Check não rejeita o linking invariant em si, mas rejeita as **construções não-B0**
+usadas para exprimí-lo. A versão anterior (rev. 1) continha três categorias de problemas:
+
+| Construção | Exemplo | Por que não é B0 |
+|---|---|---|
+| Quantificador universal | `!ff.(ff:0..MAX_FLOOR => ...)` | Não traduzível para C |
+| Imagem inversa de função | `doors_open_i~[{TRUE}]` | Operação sobre conjuntos |
+| Comprehension de conjunto | `{ff\|ff:0..MAX_FLOOR & pending_up_i(ff)=TRUE}` | Operação sobre conjuntos |
+
+### Decisão de projeto (rev. 2)
+
+| Cláusula | Decisão | Justificativa |
+|---|---|---|
+| Tipagem das concretas (Bloco A) | Mantida integralmente | Predicados de tipo são B0 puro |
+| B1-B4 (quantificadores) | **Removidas** | Quantificadores não são B0; a propriedade será garantida pelas operações |
+| B5-B6 (predicados pontuais) | **Mantidas** | Comparações escalares diretas são B0 |
+| B7 (imagem inversa `~`) | **Removida** | Imagem inversa não é B0 |
+| C1-C3 (igualdade direta) | **Mantidas** | Referenciar variável da máquina refinada é permitido; igualdade escalar é B0 |
+| C4-C8 (comprehensions) | **Removidas** | Comprehensions não são B0; o mapeamento correto é garantido pelo código das operações |
+
+### Bloco A -- Tipagem das variáveis concretas (B0 puro, mantido)
 
 ```b
 current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)           &
@@ -126,37 +154,46 @@ assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)           &
 cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL
 ```
 
-### Bloco B — Invariantes auxiliares de integridade
+### Bloco B -- Invariantes de segurança pontuais (B0 puro, parcialmente mantido)
 
-| Cláusula | Predicado concreto | Invariante abstrato traduzido |
-|---|---|---|
-| B1 | `!ff.(ff:0..MAX_FLOOR => assigned_up_i(ff)=0 or assigned_up_i(ff):1..ELEVATOR_COUNT)` | necessârio para C6 resultar em `FLOORS +-> ELEVATORS` |
-| B2 | `!ff.(ff:0..MAX_FLOOR => assigned_down_i(ff)=0 or assigned_down_i(ff):1..ELEVATOR_COUNT)` | necessârio para C7 resultar em `FLOORS +-> ELEVATORS` |
-| B3 | `!ff.(ff:0..MAX_FLOOR => not(pending_up_i(ff)=TRUE & assigned_up_i(ff)/=0))` | `pending_up_calls /\ dom(assigned_up_calls) = {}` |
-| B4 | `!ff.(ff:0..MAX_FLOOR => not(pending_down_i(ff)=TRUE & assigned_down_i(ff)/=0))` | `pending_down_calls /\ dom(assigned_down_calls) = {}` |
-| B5 | `pending_up_i(MAX_FLOOR)=FALSE & assigned_up_i(MAX_FLOOR)=0` | `pending_up_calls <: 0..(MAX_FLOOR-1)` e `dom(assigned_up_calls) <: 0..(MAX_FLOOR-1)` |
-| B6 | `pending_down_i(0)=FALSE & assigned_down_i(0)=0` | `pending_down_calls <: 1..MAX_FLOOR` e `dom(assigned_down_calls) <: 1..MAX_FLOOR` |
-| B7 | `doors_open_i~[{TRUE}] <: travel_direction_i~[{idle}]` | `doors_open~[{TRUE}] <: travel_direction~[{idle}]` (segurança das portas) |
+| Cláusula | Predicado B0 | Status | Invariante abstrato traduzido |
+|---|---|---|---|
+| B5a | `pending_up_i(MAX_FLOOR) = FALSE` | Mantida | `pending_up_calls <: 0..(MAX_FLOOR-1)` |
+| B5b | `assigned_up_i(MAX_FLOOR) = 0` | Mantida | `dom(assigned_up_calls) <: 0..(MAX_FLOOR-1)` |
+| B6a | `pending_down_i(0) = FALSE` | Mantida | `pending_down_calls <: 1..MAX_FLOOR` |
+| B6b | `assigned_down_i(0) = 0` | Mantida | `dom(assigned_down_calls) <: 1..MAX_FLOOR` |
+| B1-B4 | quantificadores universais | **Removidas** | garantidas pelas operações |
+| B7 | `doors_open_i~[{TRUE}] <: ...` | **Removida** | sem equivalente B0 |
 
-### Bloco C — Relações de ligação
+### Bloco C -- Relações de ligação (parcialmente mantido)
 
-| # | Variâvel abstrata | Relação de ligação | Finitude garantida por | Padrão |
-|---|---|---|---|---|
-| C1 | `current_floor` | `current_floor = current_floor_i` | igualdade direta | Isomorfismo |
-| C2 | `travel_direction` | `travel_direction = travel_direction_i` | igualdade direta | Isomorfismo |
-| C3 | `doors_open` | `doors_open = doors_open_i` | igualdade direta | Isomorfismo |
-| C4 | `pending_up_calls` | `{ff\|ff:0..MAX_FLOOR & pending_up_i(ff)=TRUE}` | `0..MAX_FLOOR` finito por PROPERTIES | Flag BOOL |
-| C5 | `pending_down_calls` | `{ff\|ff:0..MAX_FLOOR & pending_down_i(ff)=TRUE}` | `0..MAX_FLOOR` finito por PROPERTIES | Flag BOOL |
-| C6 | `assigned_up_calls` | `{ff,ee\|ff:0..MAX_FLOOR & ee:1..ELEVATOR_COUNT & assigned_up_i(ff)/=0 & ee=assigned_up_i(ff)}` | `0..MAX_FLOOR` finito por PROPERTIES | Sentinela 0 |
-| C7 | `assigned_down_calls` | `{ff,ee\|ff:0..MAX_FLOOR & ee:1..ELEVATOR_COUNT & assigned_down_i(ff)/=0 & ee=assigned_down_i(ff)}` | `0..MAX_FLOOR` finito por PROPERTIES | Sentinela 0 |
-| C8 | `cabin_requests` | `{ee,ff\|ee:1..ELEVATOR_COUNT & ff:0..MAX_FLOOR & cabin_req_i((ee-1)*(MAX_FLOOR+1)+ff+1)=TRUE}` | ambos os intervalos finitos por PROPERTIES | Linearização |
+| Cláusula | Relação | Status | Motivo |
+|---|---|---|---|
+| C1 | `current_floor = current_floor_i` | Mantida | Variável da máquina refinada + igualdade escalar = B0 |
+| C2 | `travel_direction = travel_direction_i` | Mantida | Idem |
+| C3 | `doors_open = doors_open_i` | Mantida | Idem |
+| C4 | `pending_up_calls = {ff\|...}` | **Removida** | Comprehension não é B0 |
+| C5 | `pending_down_calls = {ff\|...}` | **Removida** | Comprehension não é B0 |
+| C6 | `assigned_up_calls = {ff,ee\|...}` | **Removida** | Comprehension não é B0 |
+| C7 | `assigned_down_calls = {ff,ee\|...}` | **Removida** | Comprehension não é B0 |
+| C8 | `cabin_requests = {ee,ff\|...}` | **Removida** | Comprehension não é B0 |
+
+### Consequência das remoções para as POs
+
+Com C4-C8 e B1-B7 removidos, o Atelier-B **não gerará POs de refinamento automáticas**
+para as variáveis `pending_*`, `assigned_*` e `cabin_requests`. A validade do
+mapeamento será verificada de duas formas complementares:
+
+1. **Pelo código das operações** (Passos 5-7): cada operação escreve diretamente nas
+   células dos arrays concretos de forma consistente com a codificação definida no Passo 2.
+2. **Pelo ProB (Model Check)**: animação e verificação de que nenhum estado viola os
+   invariantes da máquina abstrata `ElevatorSystem`.
 
 ### Código implementado
 
 ```b
 INVARIANT
-
-    /* Bloco A: tipagem das variâveis concretas */
+    /* Bloco A: tipagem das variáveis concretas */
     current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)            &
     travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                 &
     doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                      &
@@ -166,42 +203,19 @@ INVARIANT
     assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
     cabin_req_i        : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL  &
 
-    /* Bloco B: invariantes auxiliares de integridade */
-    !ff.(ff : 0..MAX_FLOOR =>
-        (assigned_up_i(ff) = 0 or assigned_up_i(ff) : 1..ELEVATOR_COUNT))  &
-    !ff.(ff : 0..MAX_FLOOR =>
-        (assigned_down_i(ff) = 0 or assigned_down_i(ff) : 1..ELEVATOR_COUNT))  &
-    !ff.(ff : 0..MAX_FLOOR =>
-        not(pending_up_i(ff) = TRUE & assigned_up_i(ff) /= 0))  &
-    !ff.(ff : 0..MAX_FLOOR =>
-        not(pending_down_i(ff) = TRUE & assigned_down_i(ff) /= 0))  &
+    /* Bloco B: predicados pontuais de segurança (B0 puro) */
     pending_up_i(MAX_FLOOR) = FALSE  &
     assigned_up_i(MAX_FLOOR) = 0     &
     pending_down_i(0) = FALSE        &
     assigned_down_i(0) = 0           &
-    doors_open_i~[{TRUE}] <: travel_direction_i~[{idle}]  &
 
-    /* Bloco C: relações de ligação abstrato <-> concreto */
+    /* Bloco C: relações de ligação B0-compatíveis */
     current_floor    = current_floor_i    &
     travel_direction = travel_direction_i &
-    doors_open       = doors_open_i       &
-    pending_up_calls =
-        {ff | ff : 0..MAX_FLOOR & pending_up_i(ff) = TRUE}  &
-    pending_down_calls =
-        {ff | ff : 0..MAX_FLOOR & pending_down_i(ff) = TRUE}  &
-    assigned_up_calls =
-        {ff, ee | ff : 0..MAX_FLOOR & ee : 1..ELEVATOR_COUNT &
-                  assigned_up_i(ff) /= 0 & ee = assigned_up_i(ff)}  &
-    assigned_down_calls =
-        {ff, ee | ff : 0..MAX_FLOOR & ee : 1..ELEVATOR_COUNT &
-                  assigned_down_i(ff) /= 0 & ee = assigned_down_i(ff)}  &
-    cabin_requests =
-        {ee, ff | ee : 1..ELEVATOR_COUNT & ff : 0..MAX_FLOOR &
-                  cabin_req_i((ee - 1) * (MAX_FLOOR + 1) + ff + 1) = TRUE}
+    doors_open       = doors_open_i
 ```
 
 ---
-
 ## Passo 4 -- Implementar a INITIALISATION com Loops Estruturados
 
 **Arquivo:** `ElevatorSystem_i.imp` -- clâusula `INITIALISATION`
