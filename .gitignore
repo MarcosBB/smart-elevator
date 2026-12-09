@@ -18,3 +18,5 @@
 
 # Kiro
 .kiro/
+# build (projeto Atelier B temporário e binário)
+build/
