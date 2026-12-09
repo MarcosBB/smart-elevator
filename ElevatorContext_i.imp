@@ -5,8 +5,7 @@ REFINES
     ElevatorContext
 
 VALUES
-    MAX_FLOOR      = 9;
-    ELEVATOR_COUNT = 4;
-    CABIN_SIZE     = 40
+    MAX_FLOOR      = 29;
+    ELEVATOR_COUNT = 4
 
 END
