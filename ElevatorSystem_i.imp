@@ -7,10 +7,26 @@ REFINES
 SEES ElevatorContext
 
 /* =====================================================================
-   Arquitetura de Estado Concreto
+   Implementação B0 de ElevatorSystem
    -----------------------------------------------------------------
-   Declara as 8 CONCRETE_VARIABLES que representam, em arrays totais
-   B0, cada uma das 8 variáveis abstratas de ElevatorSystem.
+   Cada variável abstrata é representada por um array total B0.
+   O tradutor C (C4B) exige arrays com índice inicial 0: os arrays
+   indexados por elevador vão de 0 a ELEVATOR_COUNT e a posição 0
+   não é usada (a ligação considera só 1..ELEVATOR_COUNT).
+
+     abstrata             tipo abstrato           concreta (array)
+     current_floor        ELEVATORS --> FLOORS    current_floor_i
+     travel_direction     ELEVATORS --> DIRECTION travel_direction_i
+     doors_open           ELEVATORS --> BOOL      doors_open_i
+     pending_up_calls     FLOORS (subconjunto)    pending_up_i   (flag BOOL)
+     pending_down_calls   FLOORS (subconjunto)    pending_down_i (flag BOOL)
+     assigned_up_calls    FLOORS +-> ELEVATORS    assigned_up_i   (0 = sem elevador)
+     assigned_down_calls  FLOORS +-> ELEVATORS    assigned_down_i (0 = sem elevador)
+     cabin_requests       ELEVATORS <-> FLOORS    cabin_req_i (matriz elevador x andar)
+
+   A restrição B0 vale para o código (INITIALISATION e OPERATIONS),
+   não para os predicados (INVARIANT, invariantes de laço): por isso
+   o invariante de ligação abaixo usa imagem inversa e quantificadores.
    ===================================================================== */
 
 CONCRETE_VARIABLES
@@ -23,206 +39,384 @@ CONCRETE_VARIABLES
     assigned_down_i,
     cabin_req_i
 
+DEFINITIONS
+    /* elevadores reais; o índice 0 dos arrays existe só porque o
+       tradutor C do Atelier B exige arrays começando em 0 */
+    ELEVATORS_I == (1..ELEVATOR_COUNT);
+
+    /* distância (em andares) entre dois andares, usada só nos
+       invariantes de laço */
+    abs_distance(from_floor, to_floor) == max({from_floor - to_floor, to_floor - from_floor});
+
+    /* o andar target_floor é um alvo do elevador: destino de cabine
+       ou chamada de corredor atribuída a ele (versão concreta de
+       "targets" em MoveOneStep) */
+    is_target_i(elevator, target_floor) == (
+        cabin_req_i(elevator, target_floor) = TRUE or
+        assigned_up_i(target_floor)   = elevator  or
+        assigned_down_i(target_floor) = elevator
+    );
+
+    /* custo de despacho calculado sobre as variáveis concretas
+       (mesma fórmula de dispatch_cost em ElevatorSystem.mch) */
+    detour_free_i(elevator, call_floor, call_direction) == (
+        travel_direction_i(elevator) = idle or
+        (travel_direction_i(elevator) = call_direction &
+         ((call_direction = up   & call_floor >= current_floor_i(elevator)) or
+          (call_direction = down & call_floor <= current_floor_i(elevator))))
+    );
+    cost_i(elevator, call_floor, call_direction) == (
+        abs_distance(current_floor_i(elevator), call_floor) +
+        MAX_FLOOR * BOOL_TO_NAT(bool(not(detour_free_i(elevator, call_floor, call_direction))))
+    )
+
 INVARIANT
+    /* ----- tipagem das variáveis concretas ----- */
+    current_floor_i    : (0..ELEVATOR_COUNT) --> (0..MAX_FLOOR)             &
+    travel_direction_i : (0..ELEVATOR_COUNT) --> DIRECTION                  &
+    doors_open_i       : (0..ELEVATOR_COUNT) --> BOOL                       &
+    pending_up_i       : (0..MAX_FLOOR) --> BOOL                            &
+    pending_down_i     : (0..MAX_FLOOR) --> BOOL                            &
+    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
+    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
+    cabin_req_i        : (0..ELEVATOR_COUNT) * (0..MAX_FLOOR) --> BOOL      &
 
-    /* =============================================================
-       Passo 3 (rev. 2) — Invariante B0-compatível
-       -------------------------------------------------------------
-       Fonte: quadro-resumo-implementation.md (aula 16) e
-              B Language Reference Manual (Atelier-B).
-
-       Regras aplicadas:
-         1. O INVARIANT de uma IMPLEMENTATION aceita o linking
-            invariant referenciando variáveis da máquina REFINADA
-            (current_floor, travel_direction, doors_open, etc.) —
-            isso é diferente de referenciar variáveis de máquinas
-            vistas via SEES, que é proibido.
-         2. Quantificadores (!ff., #ff.) NÃO são B0: removidos.
-         3. Imagem inversa (~[{...}]) NÃO é B0: removida.
-         4. Comprehensions de conjunto ({ff | ...}) NÃO são B0:
-            removidas. As relações C4–C8 não têm equivalente
-            escalar direto; a correção do mapeamento é garantida
-            pelas operações (Passos 5–7) e verificada pelo ProB.
-         5. Predicados escalares pontuais (B5–B6) são B0 e ficam.
-         6. As igualdades diretas C1–C3 são B0 e ficam.
-       ============================================================= */
-
-    /* ----- A) Tipagem das variáveis concretas (B0 puro) --------- */
-    current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)            &
-    travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                 &
-    doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                      &
-    pending_up_i       : (0..MAX_FLOOR) --> BOOL                           &
-    pending_down_i     : (0..MAX_FLOOR) --> BOOL                           &
-    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
-    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
-    cabin_req_i        : 1..CABIN_SIZE --> BOOL  &
-
-    /* ----- B) Invariantes de segurança pontuais (B0 puro) -------
-       B1–B4 (quantificadores universais) e B7 (imagem inversa)
-       foram removidos por não serem B0. Ficam apenas B5 e B6,
-       que são predicados escalares diretamente verificáveis. */
-
-    /* B5. Nenhuma chamada de subida no último andar. */
-    pending_up_i(MAX_FLOOR) = FALSE  &
-    assigned_up_i(MAX_FLOOR) = 0     &
-
-    /* B6. Nenhuma chamada de descida no térreo. */
-    pending_down_i(0) = FALSE  &
-    assigned_down_i(0) = 0     &
-
-    /* ----- C) Relações de ligação B0-compatíveis ----------------
-       C1–C3: igualdade direta entre variável abstrata (da máquina
-       REFINADA) e variável concreta — aceito pelo Atelier-B no
-       INVARIANT de IMPLEMENTATION (ver seção 3 do quadro-resumo).
-       C4–C8: comprehensions removidas (não são B0); a correção do
-       mapeamento é garantida pelo código das operações. */
-
-    current_floor    = current_floor_i    &
-    travel_direction = travel_direction_i &
-    doors_open       = doors_open_i
+    /* ----- invariante de ligação (abstrato = função do concreto) ----- */
+    current_floor       = ELEVATORS_I <| current_floor_i    &
+    travel_direction    = ELEVATORS_I <| travel_direction_i &
+    doors_open          = ELEVATORS_I <| doors_open_i       &
+    pending_up_calls    = pending_up_i~[{TRUE}]          &
+    pending_down_calls  = pending_down_i~[{TRUE}]        &
+    assigned_up_calls   = assigned_up_i   |>> {0}        &
+    assigned_down_calls = assigned_down_i |>> {0}        &
+    cabin_requests      = ELEVATORS_I <| cabin_req_i~[{TRUE}]
 
 INITIALISATION
-    /* =============================================================
-       Passo 4 — Inicialização com loops estruturados
-       -------------------------------------------------------------
-       B0 não aceita produto cartesiano (1..N) * {v} em IMPLEMENTATION.
-       Cada array é inicializado por um loop WHILE com INVARIANT e
-       VARIANT explícitos, exigidos pelo Atelier-B para gerar as POs
-       de terminação e preservação.
-
-       Substituição paralela (||) também não é permitida em B0 dentro
-       de IMPLEMENTATION; as atribuições do corpo de cada loop são
-       sequenciais (;).
-
-       Três loops agrupados por domínio coincidente:
-         L1 — domínio 1..ELEVATOR_COUNT  (elevadores)
-         L2 — domínio 0..MAX_FLOOR       (andares)
-         L3 — domínio 1..CABIN_SIZE      (array de cabines)
-       ============================================================= */
-    VAR ii IN
-
-        /* ----- L1: arrays indexados por elevador (1..ELEVATOR_COUNT) */
-        ii := 1;
-        WHILE ii <= ELEVATOR_COUNT DO
-            current_floor_i(ii)    := 0;
-            travel_direction_i(ii) := idle;
-            doors_open_i(ii)       := FALSE;
-            ii := ii + 1
-        INVARIANT
-            ii : 1..(ELEVATOR_COUNT + 1)
-        VARIANT
-            ELEVATOR_COUNT + 1 - ii
-        END;
-
-        /* ----- L2: arrays indexados por andar (0..MAX_FLOOR) */
-        ii := 0;
-        WHILE ii <= MAX_FLOOR DO
-            pending_up_i(ii)    := FALSE;
-            pending_down_i(ii)  := FALSE;
-            assigned_up_i(ii)   := 0;
-            assigned_down_i(ii) := 0;
-            ii := ii + 1
-        INVARIANT
-            ii : 0..(MAX_FLOOR + 1)
-        VARIANT
-            MAX_FLOOR + 1 - ii
-        END;
-
-        /* ----- L3: array linearizado de cabine (1..CABIN_SIZE) */
-        ii := 1;
-        WHILE ii <= CABIN_SIZE DO
-            cabin_req_i(ii) := FALSE;
-            ii := ii + 1
-        INVARIANT
-            ii : 1..(CABIN_SIZE + 1)
-        VARIANT
-            CABIN_SIZE + 1 - ii
-        END
-
-    END
+    current_floor_i    := (0..ELEVATOR_COUNT) * {0};
+    travel_direction_i := (0..ELEVATOR_COUNT) * {idle};
+    doors_open_i       := (0..ELEVATOR_COUNT) * {FALSE};
+    pending_up_i       := (0..MAX_FLOOR) * {FALSE};
+    pending_down_i     := (0..MAX_FLOOR) * {FALSE};
+    assigned_up_i      := (0..MAX_FLOOR) * {0};
+    assigned_down_i    := (0..MAX_FLOOR) * {0};
+    cabin_req_i        := (0..ELEVATOR_COUNT) * (0..MAX_FLOOR) * {FALSE}
 
 OPERATIONS
 
-    /* ---- stubs mínimos — um por operação declarada em -----
-            ElevatorSystem.mch, sem lógica interna. */
+    /* ---------- botões de corredor ---------- */
 
     RequestHallUp(requested_floor) =
-        BEGIN skip END;
+        BEGIN
+            pending_up_i(requested_floor) := TRUE
+        END;
 
     is_valid <-- RequestHallUp_OK(requested_floor) =
-        BEGIN is_valid := FALSE END;
+        IF requested_floor >= 0 & requested_floor < MAX_FLOOR THEN
+            VAR pending, assigned IN
+                pending  := pending_up_i(requested_floor);
+                assigned := assigned_up_i(requested_floor);
+                is_valid := bool(pending = FALSE & assigned = 0)
+            END
+        ELSE
+            is_valid := FALSE
+        END;
 
     RequestHallDown(requested_floor) =
-        BEGIN skip END;
+        BEGIN
+            pending_down_i(requested_floor) := TRUE
+        END;
 
     is_valid <-- RequestHallDown_OK(requested_floor) =
-        BEGIN is_valid := FALSE END;
+        IF requested_floor > 0 & requested_floor <= MAX_FLOOR THEN
+            VAR pending, assigned IN
+                pending  := pending_down_i(requested_floor);
+                assigned := assigned_down_i(requested_floor);
+                is_valid := bool(pending = FALSE & assigned = 0)
+            END
+        ELSE
+            is_valid := FALSE
+        END;
+
+    /* ---------- despacho: elevador de menor custo ----------
+       Varredura linear 1..ELEVATOR_COUNT guardando o menor custo visto.
+       Em empate fica o elevador de menor índice (o ANY abstrato aceita
+       qualquer um de custo mínimo). best_cost começa acima de qualquer
+       custo possível (o custo máximo é 2*MAX_FLOOR). */
 
     AssignElevatorUp(call_floor) =
-        BEGIN skip END;
+        VAR elevator, chosen, best_cost, floor_here, dir_here, cost IN
+            chosen    := 1;
+            best_cost := 2 * MAX_FLOOR + 1;
+            floor_here := 0;
+            dir_here  := idle;
+            cost      := 0;
+            elevator  := 1;
+            WHILE elevator <= ELEVATOR_COUNT DO
+                floor_here := current_floor_i(elevator);
+                IF floor_here <= call_floor THEN
+                    cost := call_floor - floor_here
+                ELSE
+                    cost := floor_here - call_floor
+                END;
+                dir_here := travel_direction_i(elevator);
+                IF not(dir_here = idle or (dir_here = up & call_floor >= floor_here)) THEN
+                    cost := cost + MAX_FLOOR
+                END;
+                IF cost < best_cost THEN
+                    chosen    := elevator;
+                    best_cost := cost
+                END;
+                elevator := elevator + 1
+            INVARIANT
+                elevator  : 1..(ELEVATOR_COUNT + 1)  &
+                chosen    : 1..ELEVATOR_COUNT        &
+                best_cost : 0..(2 * MAX_FLOOR + 1)   &
+                (elevator = 1 => best_cost = 2 * MAX_FLOOR + 1) &
+                (elevator > 1 => best_cost = cost_i(chosen, call_floor, up)) &
+                !other.(other : 1..(elevator - 1) =>
+                    best_cost <= cost_i(other, call_floor, up))
+            VARIANT
+                ELEVATOR_COUNT + 1 - elevator
+            END;
+            pending_up_i(call_floor)  := FALSE;
+            assigned_up_i(call_floor) := chosen
+        END;
 
     is_valid <-- AssignElevatorUp_OK(call_floor) =
-        BEGIN is_valid := FALSE END;
+        IF call_floor >= 0 & call_floor <= MAX_FLOOR THEN
+            is_valid := pending_up_i(call_floor)
+        ELSE
+            is_valid := FALSE
+        END;
 
     AssignElevatorDown(call_floor) =
-        BEGIN skip END;
+        VAR elevator, chosen, best_cost, floor_here, dir_here, cost IN
+            chosen    := 1;
+            best_cost := 2 * MAX_FLOOR + 1;
+            floor_here := 0;
+            dir_here  := idle;
+            cost      := 0;
+            elevator  := 1;
+            WHILE elevator <= ELEVATOR_COUNT DO
+                floor_here := current_floor_i(elevator);
+                IF floor_here <= call_floor THEN
+                    cost := call_floor - floor_here
+                ELSE
+                    cost := floor_here - call_floor
+                END;
+                dir_here := travel_direction_i(elevator);
+                IF not(dir_here = idle or (dir_here = down & call_floor <= floor_here)) THEN
+                    cost := cost + MAX_FLOOR
+                END;
+                IF cost < best_cost THEN
+                    chosen    := elevator;
+                    best_cost := cost
+                END;
+                elevator := elevator + 1
+            INVARIANT
+                elevator  : 1..(ELEVATOR_COUNT + 1)  &
+                chosen    : 1..ELEVATOR_COUNT        &
+                best_cost : 0..(2 * MAX_FLOOR + 1)   &
+                (elevator = 1 => best_cost = 2 * MAX_FLOOR + 1) &
+                (elevator > 1 => best_cost = cost_i(chosen, call_floor, down)) &
+                !other.(other : 1..(elevator - 1) =>
+                    best_cost <= cost_i(other, call_floor, down))
+            VARIANT
+                ELEVATOR_COUNT + 1 - elevator
+            END;
+            pending_down_i(call_floor)  := FALSE;
+            assigned_down_i(call_floor) := chosen
+        END;
 
     is_valid <-- AssignElevatorDown_OK(call_floor) =
-        BEGIN is_valid := FALSE END;
+        IF call_floor >= 0 & call_floor <= MAX_FLOOR THEN
+            is_valid := pending_down_i(call_floor)
+        ELSE
+            is_valid := FALSE
+        END;
+
+    /* ---------- botões de destino na cabine ---------- */
 
     RequestCabin(elevator, destination_floor) =
-        BEGIN skip END;
+        BEGIN
+            cabin_req_i(elevator, destination_floor) := TRUE
+        END;
 
     is_valid <-- RequestCabin_OK(elevator, destination_floor) =
-        BEGIN is_valid := FALSE END;
+        IF elevator >= 1 & elevator <= ELEVATOR_COUNT &
+           destination_floor >= 0 & destination_floor <= MAX_FLOOR THEN
+            VAR floor_here, requested IN
+                floor_here := current_floor_i(elevator);
+                requested  := cabin_req_i(elevator, destination_floor);
+                is_valid   := bool(destination_floor /= floor_here & requested = FALSE)
+            END
+        ELSE
+            is_valid := FALSE
+        END;
+
+    /* ---------- movimento: um andar em direção ao alvo mais próximo ----------
+       Varre 0..MAX_FLOOR procurando o alvo de menor distância (em empate,
+       o de andar mais baixo). Se o elevador já está num alvo, a menor
+       distância é 0 e ele não se move, como na máquina abstrata. */
 
     MoveOneStep(elevator) =
-        BEGIN skip END;
+        VAR floor_here, target_floor, found, best, best_dist, dist, cabin_here, up_here, down_here IN
+            floor_here   := current_floor_i(elevator);
+            found        := FALSE;
+            best         := floor_here;
+            best_dist    := MAX_FLOOR + 1;
+            dist         := 0;
+            cabin_here   := FALSE;
+            up_here      := 0;
+            down_here    := 0;
+            target_floor := 0;
+            WHILE target_floor <= MAX_FLOOR DO
+                cabin_here := cabin_req_i(elevator, target_floor);
+                up_here    := assigned_up_i(target_floor);
+                down_here  := assigned_down_i(target_floor);
+                IF cabin_here = TRUE or up_here = elevator or down_here = elevator THEN
+                    IF floor_here <= target_floor THEN
+                        dist := target_floor - floor_here
+                    ELSE
+                        dist := floor_here - target_floor
+                    END;
+                    IF dist < best_dist THEN
+                        found     := TRUE;
+                        best      := target_floor;
+                        best_dist := dist
+                    END
+                END;
+                target_floor := target_floor + 1
+            INVARIANT
+                target_floor : 0..(MAX_FLOOR + 1) &
+                found        : BOOL               &
+                best         : 0..MAX_FLOOR       &
+                best_dist    : 0..(MAX_FLOOR + 1) &
+                (found = FALSE =>
+                    best_dist = MAX_FLOOR + 1 &
+                    !gg.(gg : 0..(target_floor - 1) => not(is_target_i(elevator, gg)))) &
+                (found = TRUE =>
+                    best < target_floor &
+                    is_target_i(elevator, best) &
+                    best_dist = abs_distance(floor_here, best) &
+                    !gg.(gg : 0..(target_floor - 1) & is_target_i(elevator, gg) =>
+                        best_dist <= abs_distance(floor_here, gg)))
+            VARIANT
+                MAX_FLOOR + 1 - target_floor
+            END;
+            IF found = TRUE THEN
+                IF best > floor_here THEN
+                    current_floor_i(elevator)    := floor_here + 1;
+                    travel_direction_i(elevator) := up
+                ELSIF best < floor_here THEN
+                    current_floor_i(elevator)    := floor_here - 1;
+                    travel_direction_i(elevator) := down
+                END
+            END
+        END;
 
     is_valid <-- MoveOneStep_OK(elevator) =
-        BEGIN is_valid := FALSE END;
+        IF elevator >= 1 & elevator <= ELEVATOR_COUNT THEN
+            VAR open_here IN
+                open_here := doors_open_i(elevator);
+                is_valid  := bool(open_here = FALSE)
+            END
+        ELSE
+            is_valid := FALSE
+        END;
+
+    /* ---------- portas ---------- */
 
     OpenDoors(elevator) =
-        BEGIN skip END;
+        VAR floor_here, up_here, down_here IN
+            floor_here := current_floor_i(elevator);
+            doors_open_i(elevator)              := TRUE;
+            travel_direction_i(elevator)        := idle;
+            cabin_req_i(elevator, floor_here)   := FALSE;
+            up_here := assigned_up_i(floor_here);
+            IF up_here = elevator THEN
+                assigned_up_i(floor_here) := 0
+            END;
+            down_here := assigned_down_i(floor_here);
+            IF down_here = elevator THEN
+                assigned_down_i(floor_here) := 0
+            END
+        END;
 
     is_valid <-- OpenDoors_OK(elevator) =
-        BEGIN is_valid := FALSE END;
+        IF elevator >= 1 & elevator <= ELEVATOR_COUNT THEN
+            VAR floor_here, open_here, cabin_here, up_here, down_here IN
+                floor_here := current_floor_i(elevator);
+                open_here  := doors_open_i(elevator);
+                cabin_here := cabin_req_i(elevator, floor_here);
+                up_here    := assigned_up_i(floor_here);
+                down_here  := assigned_down_i(floor_here);
+                is_valid   := bool(open_here = FALSE &
+                                   (cabin_here = TRUE or up_here = elevator or down_here = elevator))
+            END
+        ELSE
+            is_valid := FALSE
+        END;
 
     CloseDoors(elevator) =
-        BEGIN skip END;
+        BEGIN
+            doors_open_i(elevator) := FALSE
+        END;
 
     is_valid <-- CloseDoors_OK(elevator) =
-        BEGIN is_valid := FALSE END;
+        IF elevator >= 1 & elevator <= ELEVATOR_COUNT THEN
+            is_valid := doors_open_i(elevator)
+        ELSE
+            is_valid := FALSE
+        END;
+
+    /* ---------- consultas ---------- */
 
     position, direction, doors_status <-- GetElevatorState(elevator) =
         BEGIN
-            position     := 0;
-            direction    := idle;
-            doors_status := FALSE
+            position     := current_floor_i(elevator);
+            direction    := travel_direction_i(elevator);
+            doors_status := doors_open_i(elevator)
         END;
 
     position <-- GetElevatorPosition(elevator) =
-        BEGIN position := 0 END;
+        BEGIN
+            position := current_floor_i(elevator)
+        END;
 
     direction <-- GetElevatorDirection(elevator) =
-        BEGIN direction := idle END;
+        BEGIN
+            direction := travel_direction_i(elevator)
+        END;
 
     doors_status <-- GetElevatorDoorsStatus(elevator) =
-        BEGIN doors_status := FALSE END;
+        BEGIN
+            doors_status := doors_open_i(elevator)
+        END;
 
     has_cabin_request <-- QueryCabinRequest(elevator, query_floor) =
-        BEGIN has_cabin_request := FALSE END;
+        BEGIN
+            has_cabin_request := cabin_req_i(elevator, query_floor)
+        END;
 
     is_pending <-- QueryPendingUp(query_floor) =
-        BEGIN is_pending := FALSE END;
+        BEGIN
+            is_pending := pending_up_i(query_floor)
+        END;
 
     is_pending <-- QueryPendingDown(query_floor) =
-        BEGIN is_pending := FALSE END;
+        BEGIN
+            is_pending := pending_down_i(query_floor)
+        END;
 
     assigned_elevator <-- QueryAssignedUp(query_floor) =
-        BEGIN assigned_elevator := 0 END;
+        BEGIN
+            assigned_elevator := assigned_up_i(query_floor)
+        END;
 
     assigned_elevator <-- QueryAssignedDown(query_floor) =
-        BEGIN assigned_elevator := 0 END
+        BEGIN
+            assigned_elevator := assigned_down_i(query_floor)
+        END
 
 END

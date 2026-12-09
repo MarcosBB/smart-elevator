@@ -27,7 +27,7 @@ O sistema opera com várias quantidades diferentes de elevadores, onde **ELEVATO
 
 **RN02 — Faixa de andares.**
 Os andares são numerados de `0` (térreo) até `MAX_FLOOR`, também configurável por edifício.
-*Modelo:* `MAX_FLOOR` é uma **CONSTANT** da máquina de contexto `ElevatorContext`, restrita em `PROPERTIES` a `INTEGER & MAX_FLOOR >= 1` e fixada por igualdade (`MAX_FLOOR = 9`, onde `9` pode ser qualquer valor concreto ≥ 1). `ElevatorSystem` define, em `DEFINITIONS`, `FLOORS == 0..MAX_FLOOR`.
+*Modelo:* `MAX_FLOOR` é uma **CONSTANT** da máquina de contexto `ElevatorContext`, restrita em `PROPERTIES` a `INTEGER & MAX_FLOOR >= 1` e fixada por igualdade (`MAX_FLOOR = 29`, onde `29` pode ser qualquer valor concreto ≥ 1). `ElevatorSystem` define, em `DEFINITIONS`, `FLOORS == 0..MAX_FLOOR`.
 
 ### 3.2 Entrada de requisições
 
