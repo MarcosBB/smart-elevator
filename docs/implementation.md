@@ -2,8 +2,8 @@
 
 Este documento é a **fonte única de documentação** do refinamento da máquina
 abstrata `ElevatorSystem` até a implementation B0 verificável pelo Atelier-B
-e animável no ProB2-UI. Registra, para cada passo, o que foi feito ou o que
-deverá ser feito, as decisões de projeto e os quadros de rastreabilidade.
+e da geração do código C. Registra, para cada passo, o que foi feito, as
+decisões de projeto e os quadros de rastreabilidade.
 
 ---
 
@@ -12,13 +12,16 @@ deverá ser feito, as decisões de projeto e os quadros de rastreabilidade.
 | # | Passo | Arquivo principal | Status |
 |---|---|---|---|
 | 1 | Implementar o Contexto | `ElevatorContext.mch` / `ElevatorContext_i.imp` | Concluído |
-| 2 | Definir a Arquitetura de Estado Concreto | `ElevatorSystem_i.imp` | Concluído |
-| 3 | Escrever o Invariante de Ligação (Linking Invariant) | `ElevatorSystem_i.imp` | Concluído |
-| 4 | Implementar a INITIALISATION com Loops Estruturados | `ElevatorSystem_i.imp` | Concluído |
-| 5 | Implementar Operações Simples (Acesso Direto O(1)) | `ElevatorSystem_i.imp` | Pendente |
-| 6 | Implementar AssignElevatorUp e AssignElevatorDown | `ElevatorSystem_i.imp` | Pendente |
-| 7 | Implementar MoveOneStep e OpenDoors | `ElevatorSystem_i.imp` | Pendente |
-| 8 | Verificação de Tipo, Geração de POs e Prova | Atelier-B / ProB2-UI | Pendente |
+| 2 | Definir a Arquitetura de Estado Concreto | `ElevatorSystem_i.imp` | Concluído (rev. 2026-12-09) |
+| 3 | Escrever o Invariante de Ligação (Linking Invariant) | `ElevatorSystem_i.imp` | Concluído (rev. 2026-12-09) |
+| 4 | Implementar a INITIALISATION | `ElevatorSystem_i.imp` | Concluído (rev. 2026-12-09) |
+| 5 | Implementar Operações Simples (Acesso Direto O(1)) | `ElevatorSystem_i.imp` | Concluído |
+| 6 | Implementar AssignElevatorUp e AssignElevatorDown | `ElevatorSystem_i.imp` | Concluído |
+| 7 | Implementar MoveOneStep e OpenDoors | `ElevatorSystem_i.imp` | Concluído |
+| 8 | Verificação de Tipo, B0 Check, Geração de POs e Prova | Atelier-B (`make provar`) | Concluído (prova automática) |
+| 9 | Geração automática do código C | Atelier-B (`make gerar`) → `codigo/gerado/` | Concluído |
+| 10 | Interface de terminal | `codigo/interface/main.c` | Concluído |
+| 11 | Teste de refinamento do código gerado | `testes/teste_refinamento.py` (`make testar`) | Concluído |
 
 ---
 
@@ -36,7 +39,7 @@ das constantes concretas em `VALUES`, tornando o modelo fechado (*ground*) para 
 para o Atelier-B gerarem e verificarem as obrigações de prova sem configuração manual de constantes.
 
 Para passar no **B0 Check** do Atelier-B, as constantes foram separadas em:
-* **`CONCRETE_CONSTANTS`:** `MAX_FLOOR`, `ELEVATOR_COUNT` e `CABIN_SIZE` (tipadas com `1..MAXINT` em `PROPERTIES` e valoradas como literais inteiros em `VALUES`).
+* **`CONCRETE_CONSTANTS`:** `MAX_FLOOR` e `ELEVATOR_COUNT` (tipadas com `1..MAXINT` em `PROPERTIES` e valoradas como literais inteiros em `VALUES`).
 * **`ABSTRACT_CONSTANTS`:** `BOOL_TO_NAT` (mantida apenas no `.mch` para uso nas definições matemáticas de custo, pois B0 não permite conjuntos por extensão `{0, 1}` nem `BOOL` como domínio de arrays concretos).
 
 ```b
@@ -44,9 +47,8 @@ IMPLEMENTATION ElevatorContext_i
 REFINES        ElevatorContext
 
 VALUES
-    MAX_FLOOR      = 9;
-    ELEVATOR_COUNT = 4;
-    CABIN_SIZE     = 40
+    MAX_FLOOR      = 29;
+    ELEVATOR_COUNT = 4
 
 END
 ```
@@ -55,468 +57,334 @@ END
 
 | Item | Constante | Classificação | Valor fixado | Restrição em PROPERTIES | Justificativa |
 |---|---|---|---|---|---|
-| 1 | `MAX_FLOOR` | `CONCRETE_CONSTANTS` | `9` | `MAX_FLOOR : 1..MAXINT & MAX_FLOOR = 9` | 10 andares (0-9): porte comercial médio, suficiente para exercitar todas as operações |
+| 1 | `MAX_FLOOR` | `CONCRETE_CONSTANTS` | `29` | `MAX_FLOOR : 1..MAXINT & MAX_FLOOR = 29` | 30 andares (0-29): prédio alto, em que a escolha do elevador mais eficiente faz diferença |
 | 2 | `ELEVATOR_COUNT` | `CONCRETE_CONSTANTS` | `4` | `ELEVATOR_COUNT : 1..MAXINT & ELEVATOR_COUNT = 4` | Múltiplos elevadores permitem testar despacho competitivo e casos de desempate |
-| 3 | `CABIN_SIZE` | `CONCRETE_CONSTANTS` | `40` | `CABIN_SIZE : 1..MAXINT & CABIN_SIZE = ELEVATOR_COUNT * (MAX_FLOOR + 1)` | Termo simples concreto exigido pelo B0 Check para tipar `cabin_req_i` e controlar o loop L3 sem expressões compostas |
-| 4 | `BOOL_TO_NAT` | `ABSTRACT_CONSTANTS` | `{FALSE\|->0,TRUE\|->1}` | `BOOL_TO_NAT : BOOL --> {0,1} & BOOL_TO_NAT = {FALSE \|-> 0, TRUE \|-> 1}` | Usada nas DEFINITIONS de `ElevatorSystem` para calcular `detour_penalty` sem IF-expressão; mantida abstrata para não bloquear o B0 Check |
+| 3 | `BOOL_TO_NAT` | `ABSTRACT_CONSTANTS` | `{FALSE\|->0,TRUE\|->1}` | `BOOL_TO_NAT : BOOL --> {0,1} & BOOL_TO_NAT = {FALSE \|-> 0, TRUE \|-> 1}` | Usada nas DEFINITIONS de `ElevatorSystem` para calcular `detour_penalty` sem IF-expressão; mantida abstrata para não bloquear o B0 Check |
 
 ### Decisões de projeto
 
 - Em `ElevatorContext.mch`, `INTEGER` foi substituído por `1..MAXINT` na tipagem de `CONCRETE_CONSTANTS` para atender às exigências de conjuntos finitos do B0.
-- `CABIN_SIZE` foi introduzida como constante concreta escalar (`40`) para evitar expressões aritméticas aninhadas (`ELEVATOR_COUNT * (MAX_FLOOR + 1)`) em limites de arrays e condições de `WHILE`.
+- A constante `CABIN_SIZE` (`= ELEVATOR_COUNT * (MAX_FLOOR + 1)`), criada para o array linearizado de cabine, foi removida na revisão de 2026-12-09: a cabine passou a ser uma matriz de dois índices (ver Passo 2).
 - `BOOL_TO_NAT` foi movida para `ABSTRACT_CONSTANTS` e removida de `VALUES` em `ElevatorContext_i.imp`, pois constantes abstratas não são traduzidas para código alvo.
 - Para alterar a configuração basta editar `ElevatorContext.mch` e `ElevatorContext_i.imp`; `ElevatorSystem` e `ElevatorSystem_i` acessam as constantes via `SEES ElevatorContext`.
 
 ---
 
+
 ## Passo 2 -- Definir a Arquitetura de Estado Concreto
 
 **Arquivo:** `ElevatorSystem_i.imp` -- cláusula `CONCRETE_VARIABLES`
-**Status:** Concluído (rev. 2 -- ajustado para conformidade com B0 Check)
+**Status:** Concluído (rev. 2026-12-09)
 
 ### Descrição
 
-Declaração das 8 `CONCRETE_VARIABLES` que representam, em arrays totais B0,
-cada uma das 8 variáveis abstratas de `ElevatorSystem`. O arquivo contém
-a declaração das variáveis, o `INVARIANT` de ligação, a `INITIALISATION` e
-os stubs/operações correspondentes.
+Cada uma das 8 variáveis abstratas de `ElevatorSystem` é representada por um
+array total B0. Duas restrições moldam os tipos:
 
-B0 impõe que toda variável mutável seja uma **função total** cujo codomínio é um tipo
-escalar e cujos limites de domínio sejam termos simples. Isso obriga quatro padrões de codificação distintos.
+* o B0 só aceita funções totais com domínio formado por intervalos de termos simples;
+* o tradutor C do Atelier-B (C4B) exige que **todo array comece no índice 0**
+  ("The lower bound of array should be zero"). Por isso os arrays indexados por
+  elevador vão de `0` a `ELEVATOR_COUNT` e a posição `0` não é usada.
 
 ### Quadro de rastreabilidade -- Passo 2
 
-| # | Variável concreta | Tipo B0 | Variável abstrata | Tipo abstrato | Padrão de codificação |
+| # | Variável concreta | Tipo B0 | Variável abstrata | Tipo abstrato | Codificação |
 |---|---|---|---|---|---|
-| 1 | `current_floor_i` | `(1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)` | `current_floor` | `ELEVATORS --> FLOORS` | Isomorfismo direto |
-| 2 | `travel_direction_i` | `(1..ELEVATOR_COUNT) --> DIRECTION` | `travel_direction` | `ELEVATORS --> DIRECTION` | Isomorfismo direto |
-| 3 | `doors_open_i` | `(1..ELEVATOR_COUNT) --> BOOL` | `doors_open` | `ELEVATORS --> BOOL` | Isomorfismo direto |
-| 4 | `pending_up_i` | `(0..MAX_FLOOR) --> BOOL` | `pending_up_calls` | `FLOORS (<:)` | Subconjunto -> flag BOOL |
-| 5 | `pending_down_i` | `(0..MAX_FLOOR) --> BOOL` | `pending_down_calls` | `FLOORS (<:)` | Subconjunto -> flag BOOL |
-| 6 | `assigned_up_i` | `(0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)` | `assigned_up_calls` | `FLOORS +-> ELEVATORS` | Função parcial -> sentinela 0 |
-| 7 | `assigned_down_i` | `(0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)` | `assigned_down_calls` | `FLOORS +-> ELEVATORS` | Função parcial -> sentinela 0 |
-| 8 | `cabin_req_i` | `(1..CABIN_SIZE) --> BOOL` | `cabin_requests` | `ELEVATORS <-> FLOORS` | Relação binária -> linearização |
+| 1 | `current_floor_i` | `(0..ELEVATOR_COUNT) --> (0..MAX_FLOOR)` | `current_floor` | `ELEVATORS --> FLOORS` | Mesmo valor, posição 0 sem uso |
+| 2 | `travel_direction_i` | `(0..ELEVATOR_COUNT) --> DIRECTION` | `travel_direction` | `ELEVATORS --> DIRECTION` | Idem |
+| 3 | `doors_open_i` | `(0..ELEVATOR_COUNT) --> BOOL` | `doors_open` | `ELEVATORS --> BOOL` | Idem |
+| 4 | `pending_up_i` | `(0..MAX_FLOOR) --> BOOL` | `pending_up_calls` | `FLOORS (<:)` | Subconjunto -> flag `BOOL` por andar |
+| 5 | `pending_down_i` | `(0..MAX_FLOOR) --> BOOL` | `pending_down_calls` | `FLOORS (<:)` | Idem |
+| 6 | `assigned_up_i` | `(0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)` | `assigned_up_calls` | `FLOORS +-> ELEVATORS` | Função parcial -> sentinela `0` (sem elevador) |
+| 7 | `assigned_down_i` | `(0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)` | `assigned_down_calls` | `FLOORS +-> ELEVATORS` | Idem |
+| 8 | `cabin_req_i` | `(0..ELEVATOR_COUNT) * (0..MAX_FLOOR) --> BOOL` | `cabin_requests` | `ELEVATORS <-> FLOORS` | Relação -> matriz elevador x andar de `BOOL` |
 
-### Decisões de projeto por padrão de codificação
+### Decisões de projeto
 
-**Padrão A -- Isomorfismo direto (variáveis 1, 2, 3):** O tipo abstrato já é função total sobre domínio finito. Relação de ligação é igualdade direta (`x = x_i`), POs reduzidas a reflexividade.
-
-**Padrão B -- Subconjunto -> array de BOOL (variáveis 4, 5):** `pending_up_i(f)=TRUE <=> f : pending_up_calls`. Alternativa rejeitada: array de NAT com 0/1.
-
-**Padrão C -- Função parcial -> sentinela 0 (variáveis 6, 7):** `0` não pertence a `ELEVATORS = 1..ELEVATOR_COUNT`. Codomínio ampliado para `0..ELEVATOR_COUNT`. Alternativa rejeitada: dois arrays separados.
-
-**Padrão D -- Relação binária -> array linearizado (variável 8):** `idx(e,f) = (e-1)*(MAX_FLOOR+1)+f+1`. O domínio do array concreto utiliza a constante simples `1..CABIN_SIZE` em vez da expressão aritmética composta `1..(ELEVATOR_COUNT*(MAX_FLOOR+1))` para atender ao B0 Check. Prova de injetividade: divisão euclidiana por `(MAX_FLOOR+1)` é única. Com `MAX_FLOOR = 9` e `ELEVATOR_COUNT = 4`: `CABIN_SIZE = 40` células.
+* **Matriz em vez de array linearizado.** A versão anterior guardava `cabin_requests`
+  num array `1..CABIN_SIZE` com índice `(e-1)*(MAX_FLOOR+1)+f+1`. O B0 aceita arrays
+  de dois índices (`A * B --> T`, acessados como `cabin_req_i(e, f)`), o que elimina a
+  conta do índice, a constante `CABIN_SIZE` e as POs de boa definição do índice.
+  O array linearizado também não passaria no tradutor C, porque começava em 1.
+* **Sentinela 0** em `assigned_*_i`: `0` não é elevador (`ELEVATORS = 1..ELEVATOR_COUNT`),
+  então representa "chamada sem elevador atribuído".
 
 ---
 
 ## Passo 3 -- Escrever o Invariante de Ligação (Linking Invariant)
 
 **Arquivo:** `ElevatorSystem_i.imp` -- cláusula `INVARIANT`
-**Status:** Concluído (rev. 3 -- corrigido após B0 Check com `CABIN_SIZE`)
+**Status:** Concluído (rev. 2026-12-09)
 
-### Contexto: o que a documentação de aula diz
+### O que o B0 Check verifica
 
-O quadro-resumo da aula 16 (seção 3) estabelece duas regras fundamentais para o
-`INVARIANT` de uma IMPLEMENTATION no Atelier-B:
+O B0 Check verifica o **código** da implementação (`INITIALISATION`, corpos das
+`OPERATIONS`, `VALUES`), que é o que vira C. Ele **não** verifica o `INVARIANT` nem
+os invariantes e variantes de laço, que são só predicados para as provas. A versão
+anterior deste passo tinha retirado do invariante as ligações de `pending_*`,
+`assigned_*` e `cabin_requests` por achar que quantificadores, compreensões e imagem
+inversa eram proibidos ali. Testado no Atelier-B em 2026-12-09: o B0 Check aceita
+todas essas construções no `INVARIANT`.
 
-1. O linking invariant **pode** referenciar variáveis da máquina **refinada** (`REFINES`) --
-   isso é diferente de referenciar variáveis de máquinas **vistas** (`SEES`), o que é proibido.
-2. O invariante da implementação **não pode mencionar variáveis de máquinas vistas** (`SEES`).
-   `ElevatorSystem_i` usa `SEES ElevatorContext`, que contém apenas constantes -- sem risco.
-   As variáveis abstratas `current_floor`, `travel_direction`, etc. pertencem a `ElevatorSystem`,
-   que é a máquina **refinada** -- referenciá-las no `INVARIANT` é **permitido**.
-
-O checklist rápido da aula (seção 11) ainda confirma: *"Há invariante de ligação claro entre abstrato e concreto?"* -- o linking invariant pertence sim à IMPLEMENTATION, não a um REFINEMENT intermediário.
-
-### O que o B0 Check rejeita
-
-O B0 Check não rejeita o linking invariant em si, mas rejeita as **construções não-B0**
-usadas para exprimí-lo. As revisões anteriores (rev. 1 e rev. 2) continham quatro categorias de problemas:
-
-| Construção | Exemplo | Por que não é B0 |
-|---|---|---|
-| Quantificador universal | `!ff.(ff:0..MAX_FLOOR => ...)` | Não traduzível para C |
-| Imagem inversa de função | `doors_open_i~[{TRUE}]` | Operação sobre conjuntos |
-| Comprehension de conjunto | `{ff\|ff:0..MAX_FLOOR & pending_up_i(ff)=TRUE}` | Operação sobre conjuntos |
-| Expressão composta em domínio de array | `(1..(ELEVATOR_COUNT * (MAX_FLOOR + 1)))` | Limites de intervalo em B0 exigem termos simples (`1..CABIN_SIZE`) |
-
-### Decisão de projeto (rev. 3)
-
-| Cláusula | Decisão | Justificativa |
-|---|---|---|
-| Tipagem das concretas (Bloco A) | Mantida e ajustada com `1..CABIN_SIZE` | Predicados de tipo são B0 puro usando termos simples |
-| B1-B4 (quantificadores) | **Removidas** | Quantificadores não são B0; a propriedade será garantida pelas operações |
-| B5-B6 (predicados pontuais) | **Mantidas** | Comparações escalares diretas são B0 |
-| B7 (imagem inversa `~`) | **Removida** | Imagem inversa não é B0 |
-| C1-C3 (igualdade direta) | **Mantidas** | Referenciar variável da máquina refinada é permitido; igualdade escalar é B0 |
-| C4-C8 (comprehensions) | **Removidas** | Comprehensions não são B0; o mapeamento correto é garantido pelo código das operações |
-
-### Bloco A -- Tipagem das variáveis concretas (B0 puro, mantido)
-
-```b
-current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)           &
-travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                &
-doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                     &
-pending_up_i       : (0..MAX_FLOOR) --> BOOL                          &
-pending_down_i     : (0..MAX_FLOOR) --> BOOL                          &
-assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)           &
-assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)           &
-cabin_req_i        : (1..CABIN_SIZE) --> BOOL
-```
-
-### Bloco B -- Invariantes de segurança pontuais (B0 puro, parcialmente mantido)
-
-| Cláusula | Predicado B0 | Status | Invariante abstrato traduzido |
-|---|---|---|---|
-| B5a | `pending_up_i(MAX_FLOOR) = FALSE` | Mantida | `pending_up_calls <: 0..(MAX_FLOOR-1)` |
-| B5b | `assigned_up_i(MAX_FLOOR) = 0` | Mantida | `dom(assigned_up_calls) <: 0..(MAX_FLOOR-1)` |
-| B6a | `pending_down_i(0) = FALSE` | Mantida | `pending_down_calls <: 1..MAX_FLOOR` |
-| B6b | `assigned_down_i(0) = 0` | Mantida | `dom(assigned_down_calls) <: 1..MAX_FLOOR` |
-| B1-B4 | quantificadores universais | **Removidas** | garantidas pelas operações |
-| B7 | `doors_open_i~[{TRUE}] <: ...` | **Removida** | sem equivalente B0 |
-
-### Bloco C -- Relações de ligação (parcialmente mantido)
-
-| Cláusula | Relação | Status | Motivo |
-|---|---|---|---|
-| C1 | `current_floor = current_floor_i` | Mantida | Variável da máquina refinada + igualdade escalar = B0 |
-| C2 | `travel_direction = travel_direction_i` | Mantida | Idem |
-| C3 | `doors_open = doors_open_i` | Mantida | Idem |
-| C4 | `pending_up_calls = {ff\|...}` | **Removida** | Comprehension não é B0 |
-| C5 | `pending_down_calls = {ff\|...}` | **Removida** | Comprehension não é B0 |
-| C6 | `assigned_up_calls = {ff,ee\|...}` | **Removida** | Comprehension não é B0 |
-| C7 | `assigned_down_calls = {ff,ee\|...}` | **Removida** | Comprehension não é B0 |
-| C8 | `cabin_requests = {ee,ff\|...}` | **Removida** | Comprehension não é B0 |
-
-### Consequência das remoções para as POs
-
-Com C4-C8 e B1-B7 removidos, o Atelier-B **não gerará POs de refinamento automáticas**
-para as variáveis `pending_*`, `assigned_*` e `cabin_requests`. A validade do
-mapeamento será verificada de duas formas complementares:
-
-1. **Pelo código das operações** (Passos 5-7): cada operação escreve diretamente nas
-   células dos arrays concretos de forma consistente com a codificação definida no Passo 2.
-2. **Pelo ProB (Model Check)**: animação e verificação de que nenhum estado viola os
-   invariantes da máquina abstrata `ElevatorSystem`.
+Sem essas ligações, as variáveis abstratas `pending_*`, `assigned_*` e
+`cabin_requests` ficariam soltas e as POs de refinamento de todas as operações que
+as leem ou escrevem seriam falsas (não há como provar, por exemplo, que
+`QueryPendingUp` devolve `bool(f : pending_up_calls)`).
 
 ### Código implementado
 
 ```b
 INVARIANT
-    /* Bloco A: tipagem das variáveis concretas */
-    current_floor_i    : (1..ELEVATOR_COUNT) --> (0..MAX_FLOOR)            &
-    travel_direction_i : (1..ELEVATOR_COUNT) --> DIRECTION                 &
-    doors_open_i       : (1..ELEVATOR_COUNT) --> BOOL                      &
-    pending_up_i       : (0..MAX_FLOOR) --> BOOL                           &
-    pending_down_i     : (0..MAX_FLOOR) --> BOOL                           &
-    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
-    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)            &
-    cabin_req_i        : (1..CABIN_SIZE) --> BOOL                          &
+    /* tipagem das variáveis concretas */
+    current_floor_i    : (0..ELEVATOR_COUNT) --> (0..MAX_FLOOR)             &
+    travel_direction_i : (0..ELEVATOR_COUNT) --> DIRECTION                  &
+    doors_open_i       : (0..ELEVATOR_COUNT) --> BOOL                       &
+    pending_up_i       : (0..MAX_FLOOR) --> BOOL                            &
+    pending_down_i     : (0..MAX_FLOOR) --> BOOL                            &
+    assigned_up_i      : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
+    assigned_down_i    : (0..MAX_FLOOR) --> (0..ELEVATOR_COUNT)             &
+    cabin_req_i        : (0..ELEVATOR_COUNT) * (0..MAX_FLOOR) --> BOOL      &
 
-    /* Bloco B: predicados pontuais de segurança (B0 puro) */
-    pending_up_i(MAX_FLOOR) = FALSE  &
-    assigned_up_i(MAX_FLOOR) = 0     &
-    pending_down_i(0) = FALSE        &
-    assigned_down_i(0) = 0           &
-
-    /* Bloco C: relações de ligação B0-compatíveis */
-    current_floor    = current_floor_i    &
-    travel_direction = travel_direction_i &
-    doors_open       = doors_open_i
+    /* invariante de ligação (abstrato = função do concreto) */
+    current_floor       = ELEVATORS_I <| current_floor_i    &
+    travel_direction    = ELEVATORS_I <| travel_direction_i &
+    doors_open          = ELEVATORS_I <| doors_open_i       &
+    pending_up_calls    = pending_up_i~[{TRUE}]          &
+    pending_down_calls  = pending_down_i~[{TRUE}]        &
+    assigned_up_calls   = assigned_up_i   |>> {0}        &
+    assigned_down_calls = assigned_down_i |>> {0}        &
+    cabin_requests      = ELEVATORS_I <| cabin_req_i~[{TRUE}]
 ```
+
+(`ELEVATORS_I == 1..ELEVATOR_COUNT` está em `DEFINITIONS`.)
+
+### Decisões de projeto
+
+* Cada variável abstrata é escrita como **função** das concretas, com operadores de
+  conjunto simples (imagem inversa `~[{TRUE}]`, subtração de imagem `|>> {0}`,
+  restrição de domínio `<|`). Nos testes, essa forma foi melhor para o provador
+  automático do que conjuntos por compreensão (`{ff | ... = TRUE}`).
+* Os requisitos de segurança (chamada pendente ou atribuída, nunca as duas; nenhuma
+  chamada de subida no último andar nem de descida no térreo; porta aberta só com
+  elevador parado) **não** são repetidos aqui: eles estão no `INVARIANT` da máquina
+  abstrata e, com a ligação acima, valem também para o estado concreto. Repeti-los
+  só geraria mais POs.
 
 ---
 
-## Passo 4 -- Implementar a INITIALISATION com Loops Estruturados
+## Passo 4 -- Implementar a INITIALISATION
 
 **Arquivo:** `ElevatorSystem_i.imp` -- cláusula `INITIALISATION`
-**Status:** Concluído (rev. 2 -- ajustado com `CABIN_SIZE` para B0 Check)
+**Status:** Concluído (rev. 2026-12-09)
 
-### Descrição
-
-`INITIALISATION` em IMPLEMENTATION B0 não aceita produto cartesiano `(1..N) * {v}` nem
-substituição paralela `||`. Cada array é percorrido por um loop `WHILE` com `INVARIANT`
-e `VARIANT` explícitos, e as atribuições dentro do corpo de cada loop são sequenciais (`;`).
-
-Foram usados três loops agrupados por domínio coincidente para minimizar o número de loops.
-No loop L3, a condição de guarda utiliza a constante escalar `CABIN_SIZE` (`WHILE ii <= CABIN_SIZE DO`)
-para atender à exigência de termo simples do B0 Check.
-Após os três loops todos os invariantes do Bloco B e do Bloco C (Passo 3) são satisfeitos:
-conjuntos vazios, funções parciais vazias, sentinelas em 0 e flags em FALSE.
-
-### Quadro de rastreabilidade -- Passo 4
-
-| # | Loop | Variáveis inicializadas | Domínio percorrido | Valor inicial | Invariante do loop | Variante do loop |
-|---|---|---|---|---|---|---|
-| L1 | Loop de elevadores | `current_floor_i`, `travel_direction_i`, `doors_open_i` | `1..ELEVATOR_COUNT` | `0`, `idle`, `FALSE` | `ii : 1..(ELEVATOR_COUNT+1)` | `ELEVATOR_COUNT + 1 - ii` |
-| L2 | Loop de andares | `pending_up_i`, `pending_down_i`, `assigned_up_i`, `assigned_down_i` | `0..MAX_FLOOR` | `FALSE`, `FALSE`, `0`, `0` | `ii : 0..(MAX_FLOOR+1)` | `MAX_FLOOR + 1 - ii` |
-| L3 | Loop de cabines | `cabin_req_i` | `1..CABIN_SIZE` | `FALSE` | `ii : 1..(CABIN_SIZE + 1)` | `CABIN_SIZE + 1 - ii` |
-
-### POs geradas por loop
-
-| Loop | PO gerada | Descrição |
-|---|---|---|
-| L1, L2, L3 | INV-INIT | Invariante da IMPLEMENTATION estabelecido após os 3 loops |
-| L1, L2, L3 | LOOP-INV-EST | Invariante do loop estabelecido antes da primeira iteração |
-| L1, L2, L3 | LOOP-INV-PRES | Invariante do loop preservado a cada iteração |
-| L1, L2, L3 | LOOP-VAR-POS | Variante é positivo enquanto a guarda é verdadeira |
-| L1, L2, L3 | LOOP-VAR-DEC | Variante decresce estritamente a cada iteração |
-
-### Decisões aplicadas
-
-**D1 — Sem substituição paralela (`||`) no corpo dos loops.**
-Em IMPLEMENTATION B0, o Atelier-B não aceita `||` em nenhuma posição — nem na
-`INITIALISATION` nem nas `OPERATIONS`. Todas as atribuições dentro de cada loop
-são sequenciais, separadas por `;`. Como cada atribuição escreve em uma variável
-distinta, a semântica é idêntica à versão paralela: não há dependência entre elas
-que exigisse execução simultânea.
-
-**D2 — `VAR ii IN ... END` para a variável de controle.**
-O contador `ii` é declarado como variável local com `VAR ii IN ... END`, o que o
-mantém fora do escopo das `CONCRETE_VARIABLES`. Isso evita que o Atelier-B gere
-POs de preservação de invariante para `ii` em cada operação do sistema — `ii`
-existe apenas durante a inicialização.
-
-**D3 — Três loops agrupados por domínio coincidente.**
-Variáveis cujos arrays têm o mesmo domínio são inicializadas no mesmo loop,
-minimizando o número de loops e de POs geradas:
-- L1 agrupa `current_floor_i`, `travel_direction_i` e `doors_open_i` (domínio `1..ELEVATOR_COUNT`).
-- L2 agrupa `pending_up_i`, `pending_down_i`, `assigned_up_i` e `assigned_down_i` (domínio `0..MAX_FLOOR`).
-- L3 inicializa `cabin_req_i` sozinha pois seu domínio `1..CABIN_SIZE` não coincide com nenhum outro.
-
-**D4 — Invariante do loop cobre o valor de saída (`limite + 1`).**
-O invariante de cada loop declara `ii : 1..(ELEVATOR_COUNT+1)` (e análogos), não
-`ii : 1..ELEVATOR_COUNT`. Isso é necessário porque, ao término do loop, `ii` vale
-`limite + 1` (a guarda acabou de falhar). Se o invariante não cobrisse esse valor,
-o Atelier-B não conseguiria provar a preservação na última iteração.
-
-**D5 — Variante `limite + 1 - ii` garante terminação.**
-O variante começa positivo (pois `ii <= limite` na entrada), decresce em 1 a cada
-iteração (`ii := ii + 1`) e chega a 0 quando `ii = limite + 1`. O Atelier-B gera
-duas POs para cada variante: positividade enquanto a guarda vale, e decrescimento
-estrito — ambas descarregáveis automaticamente pela aritmética.
-
-**D6 — Estado inicial satisfaz o Linking Invariant do Passo 3.**
-Após os três loops, todos os predicados do Bloco B e do Bloco C são satisfeitos:
-
-| Bloco | Predicado | Valor após inicialização |
-|---|---|---|
-| C1 | `current_floor = current_floor_i` | `ELEVATORS * {0}` em ambos |
-| C2 | `travel_direction = travel_direction_i` | `ELEVATORS * {idle}` em ambos |
-| C3 | `doors_open = doors_open_i` | `ELEVATORS * {FALSE}` em ambos |
-| C4 | `pending_up_calls = {ff\|pending_up_i(ff)=TRUE}` | conjunto vazio (todos FALSE) |
-| C5 | `pending_down_calls = {ff\|pending_down_i(ff)=TRUE}` | conjunto vazio (todos FALSE) |
-| C6 | `assigned_up_calls = {ff,ee\|assigned_up_i(ff)/=0 & ...}` | função parcial vazia (todos 0) |
-| C7 | `assigned_down_calls = {ff,ee\|assigned_down_i(ff)/=0 & ...}` | função parcial vazia (todos 0) |
-| C8 | `cabin_requests = {ee,ff\|cabin_req_i(idx)=TRUE}` | relação vazia (todos FALSE) |
-| B1–B2 | `assigned_*_i(ff) = 0 or ...` | trivialmente satisfeito (todos 0) |
-| B3–B4 | `not(pending_*_i(ff)=TRUE & assigned_*_i(ff)/=0)` | trivialmente satisfeito |
-| B5–B6 | limites de andar para subida/descida | `FALSE` e `0` nos andares críticos |
-| B7 | `doors_open_i~[{TRUE}] <: travel_direction_i~[{idle}]` | `{}  <: ELEVATORS` (trivial) |
-
-### Código implementado
+O B0 aceita inicializar um array inteiro com `Domínio * {valor}`. Os laços `WHILE`
+da versão anterior foram trocados por atribuições diretas, sequenciais (`;`, já que
+`||` não é permitido em implementação):
 
 ```b
 INITIALISATION
-    VAR ii IN
-
-        /* ----- L1: arrays indexados por elevador (1..ELEVATOR_COUNT) */
-        ii := 1;
-        WHILE ii <= ELEVATOR_COUNT DO
-            current_floor_i(ii)    := 0;
-            travel_direction_i(ii) := idle;
-            doors_open_i(ii)       := FALSE;
-            ii := ii + 1
-        INVARIANT
-            ii : 1..(ELEVATOR_COUNT + 1)
-        VARIANT
-            ELEVATOR_COUNT + 1 - ii
-        END;
-
-        /* ----- L2: arrays indexados por andar (0..MAX_FLOOR) */
-        ii := 0;
-        WHILE ii <= MAX_FLOOR DO
-            pending_up_i(ii)    := FALSE;
-            pending_down_i(ii)  := FALSE;
-            assigned_up_i(ii)   := 0;
-            assigned_down_i(ii) := 0;
-            ii := ii + 1
-        INVARIANT
-            ii : 0..(MAX_FLOOR + 1)
-        VARIANT
-            MAX_FLOOR + 1 - ii
-        END;
-
-        /* ----- L3: array linearizado de cabine (1..CABIN_SIZE) */
-        ii := 1;
-        WHILE ii <= CABIN_SIZE DO
-            cabin_req_i(ii) := FALSE;
-            ii := ii + 1
-        INVARIANT
-            ii : 1..(CABIN_SIZE + 1)
-        VARIANT
-            CABIN_SIZE + 1 - ii
-        END
-
-    END
+    current_floor_i    := (0..ELEVATOR_COUNT) * {0};
+    travel_direction_i := (0..ELEVATOR_COUNT) * {idle};
+    doors_open_i       := (0..ELEVATOR_COUNT) * {FALSE};
+    pending_up_i       := (0..MAX_FLOOR) * {FALSE};
+    pending_down_i     := (0..MAX_FLOOR) * {FALSE};
+    assigned_up_i      := (0..MAX_FLOOR) * {0};
+    assigned_down_i    := (0..MAX_FLOOR) * {0};
+    cabin_req_i        := (0..ELEVATOR_COUNT) * (0..MAX_FLOOR) * {FALSE}
 ```
+
+Sem laços, não há invariantes nem variantes de laço para provar; o tradutor C gera
+os laços de preenchimento sozinho.
 
 ---
 
 ## Passo 5 -- Implementar Operações Simples (Acesso Direto O(1))
 
-**Arquivo:** `ElevatorSystem_i.imp` -- `OPERATIONS` (grupo A)
-**Status:** Pendente
+**Arquivo:** `ElevatorSystem_i.imp` -- `OPERATIONS`
+**Status:** Concluído
 
-### Descrição
+### Regra do B0 que mais pesou
 
-Operações que não requerem iteração: acesso e escrita direta em células dos arrays
-concretos. O Atelier-B rejeita `IF x : a..b THEN` como guarda em B0; todos os
-testes de pertinência a intervalo devem ser reescritos como desigualdades:
-`IF x >= a & x <= b THEN`.
+Condições de `IF` e expressões dentro de `bool(...)` só aceitam **termos simples**
+(variáveis, constantes, literais). Acesso a array dentro delas é recusado
+("array item is not a simple term"). Por isso, em toda operação que testa um array,
+o valor é lido antes para uma variável local (`VAR ... IN`):
 
-**Observação importante (Dica 4 do enunciado):** As operações `GetElevatorCabinRequests`,
-`GetElevatorAssignedCalls`, `GetPendingCalls`, `GetAssignedCalls` e `GetAllCabinRequests`
-foram **removidas** da máquina abstrata por retornarem conjuntos e relações -- tipos
-não-concretos que impedem a geração de código C pelo Atelier-B. Em seu lugar foram
-criadas consultas pontuais escalares (`Query*`) que a interface itera sobre índices concretos.
-
-Adicionalmente, as pré-condições (`PRE`) das operações em `ElevatorSystem.mch` foram
-ajustadas para substituir `INTEGER` por intervalos concretos B0 (`0..MAX_FLOOR` e `1..ELEVATOR_COUNT`)
-e tipos concretos (`NAT`, `BOOL`, `DIRECTION`), mantendo as guardas de regra de negócio
-(`requested_floor < MAX_FLOOR` em `RequestHallUp` e `requested_floor > 0` em `RequestHallDown`).
+```b
+is_valid <-- RequestHallUp_OK(requested_floor) =
+    IF requested_floor >= 0 & requested_floor < MAX_FLOOR THEN
+        VAR pending, assigned IN
+            pending  := pending_up_i(requested_floor);
+            assigned := assigned_up_i(requested_floor);
+            is_valid := bool(pending = FALSE & assigned = 0)
+        END
+    ELSE
+        is_valid := FALSE
+    END;
+```
 
 ### Quadro de rastreabilidade -- Passo 5
 
-| # | Operação abstrata | Substituição concreta B0 | Arrays acessados | Complexidade | PO principal |
-|---|---|---|---|---|---|
-| 1 | `RequestHallUp(f)` | `pending_up_i(f) := TRUE` | `pending_up_i` | O(1) | INV: preserva ligação |
-| 2 | `RequestHallDown(f)` | `pending_down_i(f) := TRUE` | `pending_down_i` | O(1) | INV: análoga |
-| 3 | `RequestCabin(e,f)` | `cabin_req_i((e-1)*(MAX_FLOOR+1)+f+1) := TRUE` | `cabin_req_i` | O(1) | WD: índice em domínio válido |
-| 4 | `CloseDoors(e)` | `doors_open_i(e) := FALSE` | `doors_open_i` | O(1) | INV: preserva segurança |
-| 5 | `GetElevatorState(e)` | leitura de `current_floor_i(e)`, `travel_direction_i(e)`, `doors_open_i(e)` em sequência | três arrays | O(1) | REF: leitura pura |
-| 6 | `GetElevatorPosition(e)` | `position := current_floor_i(e)` | `current_floor_i` | O(1) | REF: leitura pura |
-| 7 | `GetElevatorDirection(e)` | `direction := travel_direction_i(e)` | `travel_direction_i` | O(1) | REF: leitura pura |
-| 8 | `GetElevatorDoorsStatus(e)` | `doors_status := doors_open_i(e)` | `doors_open_i` | O(1) | REF: leitura pura |
-| 9 | `QueryCabinRequest(e,f)` *(novo)* | `bool(cabin_req_i((e-1)*(MAX_FLOOR+1)+f+1)=TRUE)` | `cabin_req_i` | O(1) | WD + REF |
-| 10 | `QueryPendingUp(f)` *(novo)* | `bool(pending_up_i(f)=TRUE)` | `pending_up_i` | O(1) | REF: leitura pura |
-| 11 | `QueryPendingDown(f)` *(novo)* | `bool(pending_down_i(f)=TRUE)` | `pending_down_i` | O(1) | REF: leitura pura |
-| 12 | `QueryAssignedUp(f)` *(novo)* | `IF assigned_up_i(f)/=0 THEN assigned_elevator:=assigned_up_i(f) ELSE assigned_elevator:=0` | `assigned_up_i` | O(1) | REF: leitura pura |
-| 13 | `QueryAssignedDown(f)` *(novo)* | análoga | `assigned_down_i` | O(1) | REF: leitura pura |
-| 14 | `RequestHallUp_OK(f)` | `IF f>=0 & f<=MAX_FLOOR THEN bool(pending_up_i(f)=FALSE & assigned_up_i(f)=0 & f<MAX_FLOOR) ELSE FALSE` | `pending_up_i`, `assigned_up_i` | O(1) | REF: guarda concreta implica guarda abstrata |
-| 15 | `RequestHallDown_OK(f)` | análoga com `pending_down_i`, `assigned_down_i` e `f>0` | dois arrays | O(1) | REF: análoga |
-| 16 | `RequestCabin_OK(e,f)` | `IF e>=1 & e<=EC & f>=0 & f<=MF THEN bool(f/=current_floor_i(e) & cabin_req_i(idx)=FALSE) ELSE FALSE` | `current_floor_i`, `cabin_req_i` | O(1) | WD + REF |
-| 17 | `MoveOneStep_OK(e)` | `IF e>=1 & e<=EC THEN bool(doors_open_i(e)=FALSE) ELSE FALSE` | `doors_open_i` | O(1) | REF |
-| 18 | `OpenDoors_OK(e)` | `IF e>=1 & e<=EC THEN bool(doors_open_i(e)=FALSE & (cabin_req_i(idx)=TRUE or assigned_up_i(cf)=e or assigned_down_i(cf)=e)) ELSE FALSE` | três arrays | O(1) | WD + REF |
-| 19 | `CloseDoors_OK(e)` | `IF e>=1 & e<=EC THEN bool(doors_open_i(e)=TRUE) ELSE FALSE` | `doors_open_i` | O(1) | REF |
+| Operação | Código B0 |
+|---|---|
+| `RequestHallUp(f)` / `RequestHallDown(f)` | `pending_up_i(f) := TRUE` / `pending_down_i(f) := TRUE` |
+| `RequestCabin(e, f)` | `cabin_req_i(e, f) := TRUE` |
+| `CloseDoors(e)` | `doors_open_i(e) := FALSE` |
+| `GetElevatorState/Position/Direction/DoorsStatus(e)` | leitura direta de `current_floor_i(e)`, `travel_direction_i(e)`, `doors_open_i(e)` |
+| `QueryCabinRequest(e, f)` | `cabin_req_i(e, f)` |
+| `QueryPendingUp/Down(f)` | `pending_up_i(f)` / `pending_down_i(f)` |
+| `QueryAssignedUp/Down(f)` | `assigned_up_i(f)` / `assigned_down_i(f)` (a sentinela 0 já é o "sem elevador" da especificação) |
+| `RequestHallUp_OK(f)` | `f >= 0 & f < MAX_FLOOR` e depois `pending = FALSE & assigned = 0` |
+| `RequestHallDown_OK(f)` | `f > 0 & f <= MAX_FLOOR` e depois `pending = FALSE & assigned = 0` |
+| `AssignElevatorUp/Down_OK(f)` | `f` no intervalo e depois `pending_*_i(f)` |
+| `RequestCabin_OK(e, f)` | `e`, `f` nos intervalos e depois `f /= current_floor_i(e) & cabin_req_i(e, f) = FALSE` |
+| `MoveOneStep_OK(e)` | `e` no intervalo e depois `doors_open_i(e) = FALSE` |
+| `OpenDoors_OK(e)` | `e` no intervalo e depois portas fechadas e andar atual é alvo (cabine ou chamada atribuída a `e`) |
+| `CloseDoors_OK(e)` | `e` no intervalo e depois `doors_open_i(e)` |
 
-> **Legenda:** EC = `ELEVATOR_COUNT`, MF = `MAX_FLOOR`, cf = `current_floor_i(e)`, idx = `(e-1)*(MAX_FLOOR+1)+current_floor_i(e)+1`
+As `_OK` são **totais** (pré-condição só de tipo, `INT`): testam primeiro se os
+parâmetros estão nas faixas e só então leem os arrays, então podem ser chamadas
+com qualquer inteiro.
 
 ---
 
 ## Passo 6 -- Implementar AssignElevatorUp e AssignElevatorDown
 
-**Arquivo:** `ElevatorSystem_i.imp` -- `OPERATIONS` (grupo B)
-**Status:** Pendente
+**Status:** Concluído
 
-### Descrição
+A especificação escolhe com `ANY chosen_elevator WHERE ... dispatch_cost mínimo`.
+A implementação faz uma varredura `WHILE` de `1` a `ELEVATOR_COUNT` guardando o
+menor custo visto (`best_cost` começa em `2 * MAX_FLOOR + 1`, acima de qualquer
+custo possível). Em empate fica o elevador de menor índice, uma das escolhas
+permitidas pelo `ANY`.
 
-Busca linear determinística do elevador de menor custo. A versão abstrata usa
-`ANY chosen_elevator WHERE ... THEN ...` com quantificador universal -- B0 não
-aceita `ANY`; requer loop `WHILE` de varredura com mínimo acumulado.
-Em caso de empate no custo, o elevador de menor índice é escolhido.
+O custo de cada elevador é calculado sem `max`, `bool` nem `BOOL_TO_NAT` (que não são B0):
 
-### Quadro de rastreabilidade -- Passo 6
+```b
+floor_here := current_floor_i(elevator);
+IF floor_here <= call_floor THEN cost := call_floor - floor_here
+ELSE cost := floor_here - call_floor END;
+dir_here := travel_direction_i(elevator);
+IF not(dir_here = idle or (dir_here = up & call_floor >= floor_here)) THEN
+    cost := cost + MAX_FLOOR
+END;
+```
 
-| # | Elemento | Abstrato (ElevatorSystem.mch) | Concreto B0 (ElevatorSystem_i.imp) | Justificativa |
-|---|---|---|---|---|
-| 1 | Escolha do elevador | `ANY chosen WHERE !other.(cost(chosen)<=cost(other))` | Loop WHILE `ii=1` a `ELEVATOR_COUNT` com mínimo acumulado em `chosen` | B0 não aceita `ANY`; varredura linear satisfaz o quantificador universal da PO |
-| 2 | Distância | `distance(e,f) = max({e-f, f-e})` | `IF current_floor_i(ii)<=call_floor THEN dist:=call_floor-current_floor_i(ii) ELSE dist:=current_floor_i(ii)-call_floor END` | `max` de conjunto não é B0; valor absoluto via IF-ELSE é a forma canônica |
-| 3 | Penalidade de desvio | `detour_penalty = MAX_FLOOR * BOOL_TO_NAT(bool(...))` | `IF travel_direction_i(ii)=idle THEN penalty:=0 ELSIF ... THEN penalty:=0 ELSE penalty:=MAX_FLOOR END` | `bool()` e `BOOL_TO_NAT` não são B0; IF-ELSIF é equivalente sem conjuntos |
-| 4 | Atualização do estado | `pending_up_calls := ... - {f}` e `assigned_up_calls := ... \/ {f\|->chosen}` | `pending_up_i(call_floor):=FALSE ; assigned_up_i(call_floor):=chosen` | Relação de ligação do Passo 3 garante equivalência (uso de `;` no lugar de `\|\|`) |
-| 5 | Invariante do loop | -- | `ii : 2..(ELEVATOR_COUNT+1) & chosen : 1..ELEVATOR_COUNT` | Prova que `chosen : 1..ELEVATOR_COUNT` para satisfazer PO de refinamento |
-| 6 | Variante do loop | -- | `ELEVATOR_COUNT + 1 - ii` | Decresce a cada iteração; termina quando `ii=ELEVATOR_COUNT+1` |
+Invariante do laço (para as POs de refinamento):
+
+```b
+elevator  : 1..(ELEVATOR_COUNT + 1) & chosen : 1..ELEVATOR_COUNT &
+best_cost : 0..(2 * MAX_FLOOR + 1) &
+(elevator = 1 => best_cost = 2 * MAX_FLOOR + 1) &
+(elevator > 1 => best_cost = cost_i(chosen, call_floor, up)) &
+!other.(other : 1..(elevator - 1) => best_cost <= cost_i(other, call_floor, up))
+```
+
+`cost_i` (em `DEFINITIONS` da implementação) é a mesma fórmula de `dispatch_cost`
+da máquina abstrata, escrita sobre as variáveis concretas. Variante:
+`ELEVATOR_COUNT + 1 - elevator`.
 
 ---
 
 ## Passo 7 -- Implementar MoveOneStep e OpenDoors
 
-**Arquivo:** `ElevatorSystem_i.imp` -- `OPERATIONS` (grupo C)
-**Status:** Pendente
+**Status:** Concluído
 
-### Descrição
+**MoveOneStep:** varredura `WHILE` de `0` a `MAX_FLOOR`; para cada andar que é alvo
+do elevador (destino de cabine ou chamada atribuída a ele) calcula a distância e
+guarda o alvo mais próximo (em empate, o andar mais baixo). Depois do laço, se achou
+alvo, sobe ou desce um andar na direção dele. Se o elevador já está num alvo, a menor
+distância é 0 e ele não se move, como na especificação
+(`IF targets /= {} & current_floor(elevator) /: targets`).
 
-**MoveOneStep:** a versão abstrata usa `LET targets BE ... IN ANY nearest WHERE ...`
-com conjuntos. Em B0 a busca pelo alvo mais próximo é uma varredura linear sobre
-os três arrays, mantendo o índice do alvo com menor distância encontrado até o momento.
+O invariante do laço diz que, se nenhum alvo foi achado, nenhum andar já visitado é
+alvo; e, se foi achado, `best` é alvo, `best_dist` é a distância até ele e nenhum alvo
+já visitado está mais perto.
 
-**OpenDoors:** acesso direto O(1). Limpa apenas o par `(e, current_floor_i(e))`
-em `cabin_req_i` -- não outros andares atribuídos ao mesmo elevador.
-
-### Quadro de rastreabilidade -- Passo 7
-
-| # | Operação | Elemento abstrato | Elemento concreto B0 | Justificativa |
-|---|---|---|---|---|
-| 1 | `MoveOneStep` | `LET targets = cabin_requests[{e}] \/ assigned_up_calls~[{e}] \/ assigned_down_calls~[{e}]` | Varredura `ii=0..MAX_FLOOR`: testa `cabin_req_i`, `assigned_up_i(ii)=e`, `assigned_down_i(ii)=e` | Reconstrução implícita do conjunto `targets` durante a varredura |
-| 2 | `MoveOneStep` | `ANY nearest WHERE squared_distance(current_floor, nearest) <= ...` | Mínimo acumulado: `IF dist < min_dist THEN nearest:=ii END` | Distância absoluta preserva a ordem de mínimo |
-| 3 | `MoveOneStep` | `IF nearest > current_floor THEN +1, up ELSIF nearest < current_floor THEN -1, down` | Idêntico sobre `current_floor_i(e)` e `travel_direction_i(e)` | Bounds: `+1 <= MAX_FLOOR` e `-1 >= 0` garantidos pelas condições do IF |
-| 4 | `MoveOneStep` | Preservação de `current_floor_i(e) : 0..MAX_FLOOR` | `+1` só se `nearest > current_floor_i(e)` e `nearest <= MAX_FLOOR` | Descarregável automaticamente |
-| 5 | `OpenDoors` | `cabin_requests := cabin_requests - {e\|->current_floor}` | `cabin_req_i((e-1)*(MAX_FLOOR+1)+current_floor_i(e)+1) := FALSE` | Escrita direta na célula do par `(e, current_floor_i(e))` |
-| 6 | `OpenDoors` | `assigned_up_calls := {current_floor} <<\| assigned_up_calls` | `assigned_up_i(current_floor_i(e)) := 0` | Zera sentinela apenas do andar atual |
-| 7 | `OpenDoors` | `assigned_down_calls := {current_floor} <<\| assigned_down_calls` | `assigned_down_i(current_floor_i(e)) := 0` | Análoga à linha anterior |
-| 8 | `OpenDoors` | `doors_open(e) := TRUE \|\| travel_direction(e) := idle` | `doors_open_i(e) := TRUE ; travel_direction_i(e) := idle` | Isomorfismo direto; atribuição sequencial (`;`) obrigatória em B0 |
+**OpenDoors:** acesso direto. Abre as portas, põe o elevador em `idle`, limpa
+`cabin_req_i(e, andar)` e zera `assigned_up_i(andar)` / `assigned_down_i(andar)`
+**só se** a chamada for deste elevador (mesmo efeito do `<<|` da especificação).
 
 ---
 
-## Passo 8 -- Verificação de Tipo, Geração de POs e Prova
+## Passo 8 -- Verificação de Tipo, B0 Check, Geração de POs e Prova
 
-**Ferramenta:** Atelier-B (Type Checker + Proof Obligations) e ProB2-UI
-**Status:** Pendente
+**Status:** Concluído (com prova automática; o enunciado não exige o provador interativo)
 
-### 8.1 -- Erros de tipo esperados e correções
+`make provar` roda, pelo `bbatch` do Atelier-B, o type check, a geração de POs e o
+provador automático (força 2) nos quatro componentes, e grava o resumo em
+`docs/provas.txt`.
 
-| # | Erro provável | Causa | Correção |
+| Componente | POs | Provadas automaticamente | Sem prova automática |
 |---|---|---|---|
-| 1 | `IF x : a..b THEN` | Pertinência a intervalo não aceita como guarda B0 | Reescrever como `x >= a & x <= b` |
-| 2 | `bool(...)` em contexto de expressão | Nem todos os contextos B0 aceitam `bool(...)` | Substituir por `IF ... THEN r := TRUE ELSE r := FALSE END` |
-| 3 | `(1..N) * {v}` na inicialização | Produto cartesiano não é B0 | Substituído por loop `WHILE` no Passo 4 |
-| 4 | `max({a, b})` em expressão | `max` de conjunto não é B0 | Substituído por IF-ELSE de valor absoluto no Passo 6 |
-| 5 | `ANY ... WHERE ...` | Não é B0 | Substituído por loop WHILE nos Passos 6 e 7 |
-| 6 | `x \|\| y` na implementação | Substituição paralela proibida em `.imp` | Substituir por composição sequencial `;` |
+| `ElevatorContext` | 0 | 0 | 0 |
+| `ElevatorContext_i` | 3 | 3 (100%) | 0 |
+| `ElevatorSystem` | 151 | 151 (100%) | 0 |
+| `ElevatorSystem_i` | 422 | 330 (78%) | 92 |
 
-### 8.2 -- Categorias de POs esperadas
+### Onde estão as 92 POs sem prova automática e por que valem
 
-| Categoria | Operações envolvidas | Descarga esperada |
+| Onde | POs | Por que valem |
 |---|---|---|
-| WD -- índice de `cabin_req_i` | `RequestCabin`, `OpenDoors`, `MoveOneStep`, `OpenDoors_OK`, `QueryCabinRequest` | Automática (tipos garantem bounds) |
-| INV -- preservação do invariante de ligação | Todas as operações de escrita | Automática para O(1); interativa para loops |
-| REF -- refinamento da substituição abstrata | Todas as operações | Automática para isomorfismos; interativa para `Assign*` e `MoveOneStep` |
-| LOOP-INV -- invariante de loop | `INITIALISATION`, `AssignElevatorUp`, `AssignElevatorDown`, `MoveOneStep` | Interativa |
-| LOOP-VAR -- variante de loop | Idem | Automática após invariante provado |
-| INV-INIT -- estabelecimento do invariante | `INITIALISATION` | Interativa (depende do Passo 4) |
+| `AssignElevatorUp` / `AssignElevatorDown` | 18 + 18 | Invariante do laço: `cost` calculado no corpo é igual a `cost_i` (mesma fórmula, com `IF` no lugar de `max` e `BOOL_TO_NAT`); o mínimo acumulado continua mínimo ao incluir mais um elevador; ao sair do laço (`elevator = ELEVATOR_COUNT + 1`) o quantificador cobre todos os elevadores, que é exatamente a condição do `ANY` |
+| `MoveOneStep` | 18 + 3 de boa definição | Invariante do laço do alvo mais próximo (mesmo raciocínio do mínimo acumulado); a distância absoluta preserva a ordem do `squared_distance` da especificação; `floor_here + 1 <= MAX_FLOOR` porque só sobe se existe alvo `best > floor_here` e `best <= MAX_FLOOR` |
+| `OpenDoors` | 18 | Ligações com conjuntos: zerar `assigned_up_i(andar)` só quando vale `elevador` é o mesmo que `({andar} /\ assigned_up_calls~[{e}]) <<| assigned_up_calls`; o resto é atualização pontual de array |
+| `Initialisation` | 3 | `ELEVATORS_I <| ((0..ELEVATOR_COUNT) * {v}) = ELEVATORS * {v}` |
+| `_OK`, `Query*`, `RequestCabin`, `CloseDoors` | 14 | Leitura ou escrita de uma célula de array contra a pertinência no conjunto ligado a ela (ex.: `pending_up_i(f) = bool(f : pending_up_i~[{TRUE}])`) |
 
-### 8.3 -- Estratégia de prova
+### Evidência extra: teste de refinamento
 
-| Etapa | Ação | Ferramenta |
-|---|---|---|
-| 1 | Executar Type Checker e B0 Check em `ElevatorSystem_i.imp` | Atelier-B |
-| 2 | Corrigir todos os erros de tipo/B0 antes de prosseguir | Editor + Atelier-B |
-| 3 | Gerar todas as POs com Auto Prover | Atelier-B |
-| 4 | Verificar quais POs foram descarregadas automaticamente | Atelier-B |
-| 5 | Para POs de invariante de loop: usar tática `pp(rp)` seguida de `mp` | Provador interativo |
-| 6 | Para POs de refinamento de `Assign*`: introduzir lema `chosen : 1..ELEVATOR_COUNT` via `assert` | Provador interativo |
-| 7 | Para POs de WD do índice linearizado: aplicar aritmética com `lp` | Provador interativo |
+Como parte das POs ficou sem prova automática, `make testar` executa
+`testes/teste_refinamento.py`: roda milhares de operações aleatórias no **código C
+gerado** e, em paralelo, num modelo que segue a máquina abstrata ao pé da letra.
+Depois de cada operação confere que o estado concreto é igual ao abstrato, que o
+invariante abstrato vale, que todas as `_OK` concordam com a especificação (inclusive
+com parâmetros fora da faixa) e que as escolhas de `AssignElevator*` e `MoveOneStep`
+estão entre as permitidas pelo `ANY`. Resultado em 2026-12-09 (30 andares, 4 elevadores): 3 execuções de 20 000
+passos, sem nenhuma divergência.
 
-### 8.4 -- Verificação no ProB2-UI
+---
 
-| Etapa | Ação | O que verificar |
-|---|---|---|
-| 1 | Carregar `ElevatorSystem_i.imp` no ProB2-UI | Sem erros de parsing/tipagem |
-| 2 | Executar Model Check com verificação de invariante ativada | Nenhuma violação de invariante |
-| 3 | Animar: `RequestHallUp` -> `AssignElevatorUp` -> `MoveOneStep` (xN) -> `OpenDoors` -> `CloseDoors` | Fluxo completo sem deadlock |
-| 4 | Animar: `RequestCabin` -> `MoveOneStep` (xN) -> `OpenDoors` -> `CloseDoors` | Requisição de cabine atendida |
-| 5 | Verificar invariante de segurança: `doors_open~[{TRUE}] <: travel_direction~[{idle}]` | Nunca violado em nenhum estado alcançável |
-| 6 | Verificar disjunção pendente/atribuído: `pending_up_calls /\ dom(assigned_up_calls) = {}` | Nunca violado |
+## Passo 9 -- Geração automática do código C
+
+**Status:** Concluído
+
+`make gerar` (script `scripts/atelierb.sh`) cria um projeto Atelier-B temporário em
+`build/atelierb/`, roda type check e B0 Check e traduz com o tradutor C do Atelier-B
+(`b2c`, perfil C9X) as duas implementações:
+
+| Gerado | Conteúdo |
+|---|---|
+| `codigo/gerado/ElevatorContext.h` | enum `ElevatorContext__DIRECTION` e `#define` de `MAX_FLOOR` e `ELEVATOR_COUNT` |
+| `codigo/gerado/ElevatorContext_i.c` | inicialização do contexto |
+| `codigo/gerado/ElevatorSystem.h` | protótipos das operações (`ElevatorSystem__RequestHallUp`, ...) |
+| `codigo/gerado/ElevatorSystem_i.c` | arrays e corpo das operações |
+
+Foi usado `b2c` por componente, e não o `p2c` do projeto inteiro, porque o `p2c` exige
+uma máquina raiz que **importe** `ElevatorContext` (hoje ela só é vista com `SEES`).
+
+O código gerado fica versionado, para que a interface compile sem o Atelier-B.
+
+---
+
+## Passo 10 -- Interface de terminal
+
+**Arquivo:** `codigo/interface/main.c`
+**Status:** Concluído
+
+Interface ncurses que desenha o prédio (andares de `0` a `MAX_FLOOR`), os elevadores
+(andar, direção, portas), as chamadas de corredor (pendente `??` ou atribuída `E2`) e
+os destinos de cabine (`**`). Inclui **só** os headers gerados (`ElevatorSystem.h`,
+que inclui `ElevatorContext.h`) e bibliotecas padrão.
+
+É "burra": para cada comando chama a `_OK` e, se ela devolver `TRUE`, a operação; se
+devolver `FALSE`, só mostra a recusa no registro de operações. A simulação automática
+(tecla `p` ou espaço) também não tem regra própria: em cada passo despacha as chamadas
+e, para cada elevador, tenta fechar, abrir ou mover, nessa ordem, chamando as `_OK`.
+
+`make rodar` compila e abre. Teclas: setas (andar/elevador), `s`/`d` (chamar para
+subir/descer), `c` (destino na cabine), `a` (despachar), `m` (mover), `o`/`f`
+(abrir/fechar), espaço (um passo), `p` (simulação automática), `q` (sair).
 
 ---
 
@@ -545,14 +413,34 @@ Abaixo estão documentados todos os problemas encontrados durante essa transiç�
   * Em `ElevatorContext.mch`, `INTEGER` foi substituído pelo intervalo concreto finito `1..MAXINT`.
   * Em `ElevatorSystem.mch`, os parâmetros das operações foram tipados com intervalos concretos (`0..MAX_FLOOR`, `1..ELEVATOR_COUNT`) ou tipos base B0 (`NAT`, `BOOL`, `DIRECTION`), mantendo as guardas lógicas de negócio (como `requested_floor < MAX_FLOOR` em `RequestHallUp` e `requested_floor > 0` em `RequestHallDown`).
 
-### 5. Expressões Aritméticas Compostas em Arrays e Condições de `WHILE`
+### 5. Expressões Aritméticas Compostas em Arrays e Condições de `WHILE` (superado na revisão de 2026-12-09)
 * **Problema:** Em `ElevatorSystem_i.imp`, tanto a tipagem do array linearizado `cabin_req_i : (1..(ELEVATOR_COUNT * (MAX_FLOOR + 1))) --> BOOL` quanto a condição do loop `WHILE ii <= ELEVATOR_COUNT * (MAX_FLOOR + 1) DO` geraram o erro `binary expression is not a simple term`. O B0 exige que limites de arrays e comparações em estruturas de controle utilizem apenas **termos simples** (literais, variáveis ou constantes escalares únicas).
 * **Solução:** Criação da constante concreta `CABIN_SIZE` (`= 40`, equivalente a `ELEVATOR_COUNT * (MAX_FLOOR + 1)`) em `ElevatorContext`, substituindo a expressão composta tanto na tipagem do array no `INVARIANT` quanto na guarda do loop L3 na `INITIALISATION`.
 
-### 6. Invariante de Ligação (*Linking Invariant*) e Construções Não-B0
+### 6. Invariante de Ligação (*Linking Invariant*) e Construções Não-B0 (revisto: ver problema 8)
 * **Problema:** Na primeira versão do `INVARIANT` de `ElevatorSystem_i.imp`, o uso de quantificadores universais (`!ff`), compreensões de conjuntos (`{ff | ...}`) e imagem inversa (`~`) para ligar os arrays concretos às variáveis abstratas foi rejeitado pelo B0 Check. Além disso, verificou-se a regra de que variáveis concretas não podem repetir o nome das variáveis abstratas (exigindo o sufixo `_i`).
 * **Solução:** O `INVARIANT` foi refatorado para manter apenas a tipagem B0 das variáveis concretas (Bloco A), os predicados pontuais de fronteira (Bloco B) e as igualdades diretas permitidas com variáveis da máquina refinada `REFINES` (Bloco C), delegando a consistência dos mapeamentos de conjuntos/relações ao código determinístico das operações e à verificação via Model Check no ProB2-UI.
 
 ### 7. Remoção de Operações que Retornavam Conjuntos e Relações
 * **Problema:** Operações originais de consulta como `GetElevatorCabinRequests`, `GetPendingCalls` e `GetAssignedCalls` retornavam conjuntos ou relações matemáticas, o que é proibido na interface de uma `IMPLEMENTATION` B0.
 * **Solução:** Substituição dessas operações por consultas escalares pontuais `O(1)` (`QueryCabinRequest`, `QueryPendingUp`, `QueryPendingDown`, `QueryAssignedUp`, `QueryAssignedDown`) que retornam `BOOL` ou `0..ELEVATOR_COUNT`.
+
+### 8. Ligações retiradas do invariante (revisão de 2026-12-09)
+* **Problema:** a revisão anterior do Passo 3 retirou do `INVARIANT` da implementação as ligações de `pending_*`, `assigned_*` e `cabin_requests`, acreditando que o B0 Check recusava quantificadores, compreensões e imagem inversa ali. Sem essas ligações, as POs de refinamento das operações que usam essas variáveis não podem ser provadas.
+* **Solução:** testado no Atelier-B: o B0 Check só verifica o código, não os predicados. As ligações foram recolocadas, escritas com imagem inversa, subtração de imagem e restrição de domínio.
+
+### 9. Arrays que não começam em 0
+* **Problema:** com o B0 Check passando, o tradutor C recusou `ElevatorSystem_i` com "The lower bound of array should be zero" para os arrays indexados por elevador (`1..ELEVATOR_COUNT`).
+* **Solução:** os arrays passaram a ir de `0` a `ELEVATOR_COUNT`, com a posição 0 sem uso, e a ligação considera só `1..ELEVATOR_COUNT` (`ELEVATORS_I <| ...`).
+
+### 10. Acesso a array em condições
+* **Problema:** o B0 Check recusou condições como `IF assigned_up_i(f) = elevator THEN` e `bool(pending_up_i(f) = FALSE)` com "array item is not a simple term".
+* **Solução:** o valor do array é lido antes para uma variável local e a condição usa a variável.
+
+### 11. Tradução do projeto inteiro (`p2c`)
+* **Problema:** o `p2c` (tradução do projeto) recusou o projeto porque `ElevatorContext` é visto (`SEES`) mas não importado por nenhuma máquina.
+* **Solução:** tradução componente a componente com `b2c`, que gera os mesmos `.c`/`.h` sem precisar de uma máquina raiz.
+
+### 12. Caminho com espaços no Atelier-B pela linha de comando
+* **Problema:** o comando `crp` (criar projeto) do `bbatch` não aceita caminhos com espaços, e a pasta do projeto tem espaços.
+* **Solução:** o script roda o `bbatch` de dentro da pasta de trabalho e passa caminhos relativos.

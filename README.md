@@ -44,6 +44,20 @@ Este projeto foi desenvolvido como atividade da disciplina de Métodos Formais. 
 
 A IMPLEMENTATION que refina a máquina abstrata do projeto **Smart Elevator** está detalhada no [Plano de Implementacao - Smart Elevator (B-Method / Atelier-B)](docs\implementation.md).  
 
+## Código C e interface
+
+O código C do sistema é gerado automaticamente pelo Atelier B a partir de `ElevatorContext_i.imp` e `ElevatorSystem_i.imp` e fica versionado em `codigo/gerado/`. A interface de terminal (ncurses) está em `codigo/interface/main.c` e só inclui os headers gerados (`ElevatorSystem.h` e `ElevatorContext.h`). Ela é "burra": para cada comando chama a operação `_OK` e, se ela devolver `TRUE`, a operação real.
+
+| Comando | O que faz |
+|---|---|
+| `make rodar` | Compila a interface com o código gerado e abre (precisa só de um compilador C e ncurses) |
+| `make gerar` | Roda o Atelier B (type check, B0 Check e tradução para C) e atualiza `codigo/gerado/` |
+| `make provar` | Gera as obrigações de prova, roda o provador automático e grava o resumo em `docs/provas.txt` |
+
+`make gerar` e `make provar` usam o `bbatch` do Atelier B. Por padrão ele é procurado em `/Applications/atelierb-free-arm64-24.04.2.app/Contents/Resources`; para outra instalação, defina `ATELIERB_HOME`.
+
+Teclas da interface: setas escolhem o andar e o elevador; `s`/`d` chamam para subir/descer no andar; `c` pede o andar como destino na cabine do elevador; `a` despacha as chamadas; `m` move o elevador um andar; `o`/`f` abrem/fecham as portas; espaço dá um passo da simulação; `p` liga/desliga a simulação automática; `q` sai.
+
 ## Autores
 - Marcos Beraldo Barros
 - Elildes Fortaleza Santos
